@@ -7,8 +7,7 @@
 
 One number, applied when the issue is filed, before anyone picks it up. It routes work to a **model
 tier**: cheap models for low estimates, the most capable for high ones. It is a guideline for dispatch, not a
-contract — a mis-score costs money or quality, not correctness. The
-[coordinator](agents/coordinator.md) is who dispatches from this number.
+contract — a mis-score costs money or quality, not correctness. Whoever dispatches reads this number.
 
 **It estimates the capability the work demands — its reasoning difficulty and blast radius — not how long it
 takes.** A 300-line mechanical rename is a 1. A one-line change to the gap detector is a 4. If you find
@@ -25,7 +24,7 @@ number every time. Hence a tight absolute scale anchored to worked examples.
 
 1. Rate the task against the factors below.
 2. **Take the highest factor that materially applies.** A task is as demanding as its hardest aspect — one that
-   is trivial everywhere except that it touches the read-only boundary is not a trivial task.
+   is trivial everywhere except that it touches the order gate is not a trivial task.
 3. **Apply the safety floor.** Anything carrying `safety-critical` — the venue boundary or its CI gate — is
    **≥ 4**, whatever the factors say.
 4. **When torn between two levels, round up.** Genuine uncertainty about the task *is itself* a signal that the
@@ -47,7 +46,7 @@ number every time. Hence a tight absolute scale anchored to worked examples.
 | Task | Score | Why |
 |---|---:|---|
 | Add a row to the ADR index | **1** | Mechanical; wrong is visible immediately |
-| Port ATR and its fixture tests from `trading-copilot` | **2** | Prior art plus its own oracle |
+| Port ATR and its fixture tests from prior art | **2** | Prior art plus its own oracle |
 | Add SMA as a new `IIndicator` | **2** | A known shape, and the tests say whether it is right |
 | Wire the compose stack and `.env.example` | **2** | Fiddly, but failure is loud |
 | The data layer: six entities and their migrations | **3** | Schema decisions are expensive to reverse once rows exist |

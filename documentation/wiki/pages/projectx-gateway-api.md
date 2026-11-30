@@ -2,7 +2,7 @@
 
 > **Trust tier:** authoritative
 > **Verified:** against vendor documentation and first-party observation via an operator login, carried forward
-> from the `trading-copilot` wiki page of 2026-07-18 with its later corrections · **Sources:**
+> from an earlier wiki page of 2026-07-18 with its later corrections · **Sources:**
 > https://gateway.docs.projectx.com/docs/intro
 > **Access:** vendor docs are public, no auth wall; behavioural claims below were observed against a live
 > practice login. Nothing is reproduced verbatim.
@@ -393,8 +393,10 @@ reporting flat there would tell an operator they have no exposure when they do.
 
 ## Out of scope here
 
-The order endpoints — place, modify, cancel, close — exist and work. **This repository never calls them**
-([ADR-0002](../../adr/0002-read-only-venue-boundary.md)). They are named here only so the boundary is legible.
+The order endpoints — place, modify, cancel, close — exist and work. This repository reaches them only
+through `TradingRiskGate`, practice accounts only, and off unless trading is explicitly enabled
+([ADR-0024](../../adr/0024-gated-trading-actions-practice-v1.md), which supersedes
+[ADR-0002](../../adr/0002-read-only-venue-boundary.md)). They are named here so that boundary is legible.
 
 ## Open items
 

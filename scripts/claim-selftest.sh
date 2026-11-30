@@ -68,7 +68,7 @@
 #
 # DECISION LEDGER — every decision claim.sh's liveness read makes, beside the case that kills it. Adding a
 # decision without adding a row is then the same visible omission the ledger exists to catch
-# (documentation/agents/platform.md; the fourth gate here to need one).
+# (the fourth gate here to need one).
 #
 #   claim SHA == base SHA  -> empty claim                        case 1, case 2  (mutate: always false ->
 #                                                                 case 1 reads develop's date and goes green
@@ -223,7 +223,6 @@ build_repo() {
   D="$FIXTURES/repo"
   mkdir -p "$D"
   git init --quiet --bare "$D/origin.git"
-  git init --quiet --bare "$D/upstream.git"
   git init --quiet "$D/work"
   git -C "$D/work" config user.email selftest@example.invalid
   git -C "$D/work" config user.name "claim self-test"
@@ -268,7 +267,6 @@ run_claim() {
   (
     cd "$D/work" || exit 90
     PATH="$FIXTURES/bin:$PATH" \
-    CLAIM_SH_UPSTREAM_REMOTE="$D/upstream.git" \
       bash "$CLAIM" "$@"
   ) >"$STDOUT_FILE" 2>"$STDERR_FILE" || STATUS=$?
   # Strip the colour escapes before anything matches on the text: a verdict that only differs from prose by
@@ -658,7 +656,7 @@ fi
 # ---------------------------------------------------------------------------
 # 18. THE FORM THE CONTRACTS THEMSELVES RENDER. PR #441's round-3 review: condition 4 forgave a backticked
 #     BRANCH, but `TAKEOVER-ANNOUNCED: <branch>` wrapped as ONE span -- which is exactly what AGENTS.md,
-#     CONTRIBUTING.md, coordinator.md and project-board-workflow.md all write in their markdown source -- was
+#     CONTRIBUTING.md and project-board-workflow.md all write in their markdown source -- was
 #     refused. An agent copies raw markdown, not rendered output, so the documented form announced nothing.
 #     The mirror of advisory 3, and taken for the same reason: fail-closed is still a correct announcement
 #     being ignored.
@@ -720,7 +718,7 @@ fi
 # 21. NESTED SPANS ARE REFUSED -- which the matcher ASSERTS in a comment and, until this case, nothing tested.
 #     The `!outer` guard is the whole of that assertion, and whole-block mutation found it pinned by nothing:
 #     unconditionally allowing an inner tick inside an outer one flips this input and no other. Prose is not
-#     a fixture (platform.md), and this is the third rule in this matcher whose only evidence was its own
+#     a fixture, and this is the third rule in this matcher whose only evidence was its own
 #     comment. Measured: `flips-on: no-nest`.
 # ---------------------------------------------------------------------------
 start_case

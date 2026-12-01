@@ -45,6 +45,18 @@ public static class Program
     /// <summary>Npgsql's meter. Its activity source is subscribed by the driver's own extension.</summary>
     private const string NpgsqlTelemetryName = "Npgsql";
 
+    /// <summary>The exit code for a store verb run in passthrough (gh#1053).</summary>
+    internal const int PassthroughVerbExitCode = 1;
+
+    /// <summary>The CLI verbs that work on the store, and are refused in passthrough.</summary>
+    internal static readonly IReadOnlyList<string> StoreVerbs =
+    [
+        "rebuild-indicators",
+        "reselect-bars",
+        TapeExportCommands.ExportVerb,
+        TapeExportCommands.ImportVerb,
+    ];
+
     /// <summary>Runs the server, or a CLI verb.</summary>
     /// <param name="args">Command-line arguments.</param>
     /// <returns>The process exit code.</returns>
@@ -76,6 +88,20 @@ public static class Program
         // The tag a deploy named, against the stamp in this process. One warning when they differ
         // (gh#867). A match, or a key that was never set, logs nothing.
         WarnWhenDeploymentVersionDiffers(app.Configuration, app.Logger);
+
+        bool passthrough = StoreOptions.ReadMode(app.Configuration) == StoreMode.Passthrough;
+
+        // Every verb below works on the store, and a passthrough process has none to work on. Refused by
+        // name rather than left to fail on a connection the operator said not to make (gh#1053).
+        if (passthrough && args.Length > 0 && StoreVerbs.Contains(args[0], StringComparer.Ordinal))
+        {
+            app.Logger.LogError(
+                "{Verb} needs the store, and Store__Mode is Passthrough, which keeps none. Run it with "
+                + "Store__Mode=Persistent.",
+                args[0]);
+            await app.DisposeAsync().ConfigureAwait(false);
+            return PassthroughVerbExitCode;
+        }
 
         // A CLI verb rather than a separate script, so the rebuild path cannot drift from the code it re-runs
         // (ADR-0006).
@@ -109,13 +135,18 @@ public static class Program
         // (gh#843). /health is unchanged either way.
         try
         {
-            StoreAvailability store = await MigrateAsync(app).ConfigureAwait(false);
-            app.Services.GetRequiredService<StoreAvailabilityHolder>().Set(store);
+            // Passthrough never opens a connection: no migration, no probe, and the holders keep their
+            // defaults. Nothing that reads them is registered there (gh#1053).
+            if (!passthrough)
+            {
+                StoreAvailability store = await MigrateAsync(app).ConfigureAwait(false);
+                app.Services.GetRequiredService<StoreAvailabilityHolder>().Set(store);
 
-            // Probed once, after the store is known, because availability means a key AND somewhere to
-            // put the vector. Doing it lazily would put a database round trip inside a tool call.
-            app.Services.GetRequiredService<EmbeddingAvailabilityHolder>()
-                .Set(await ProbeEmbeddingsAsync(app, store).ConfigureAwait(false));
+                // Probed once, after the store is known, because availability means a key AND somewhere to
+                // put the vector. Doing it lazily would put a database round trip inside a tool call.
+                app.Services.GetRequiredService<EmbeddingAvailabilityHolder>()
+                    .Set(await ProbeEmbeddingsAsync(app, store).ConfigureAwait(false));
+            }
 
             if (mcp.Transport == McpTransport.Http)
             {
@@ -186,7 +217,11 @@ public static class Program
         // `/health` is the probe and reaches nothing. This path opens a database connection, which is why
         // it is not on the 30 s probe, and it is worth a span: IsTraced excludes only the exact probe path
         // (gh#756, R-5.14).
-        app.MapRecorderHealth();
+        // Not in passthrough: the report reads the store, and there is no recorder to report on (gh#1053).
+        if (StoreOptions.ReadMode(app.Configuration) != StoreMode.Passthrough)
+        {
+            app.MapRecorderHealth();
+        }
     }
 
     /// <summary>
@@ -692,6 +727,10 @@ public static class Program
 
         IServiceCollection services = builder.Services;
 
+        // Read once, here, because it decides which half of this method runs (gh#1053). ReadMode refuses a value
+        // it does not know, naming Store__Mode, before anything is registered.
+        bool passthrough = StoreOptions.ReadMode(builder.Configuration) == StoreMode.Passthrough;
+
         services.AddOptions<MarketDataOptions>()
             .Bind(builder.Configuration.GetSection(MarketDataOptions.SectionName))
             .ValidateDataAnnotations()
@@ -753,6 +792,10 @@ public static class Program
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        // A passthrough process that was also told to trade, record or require a store is refused at start,
+        // naming every switch that conflicts, rather than quietly doing less than it was told (gh#1053).
+        services.AddSingleton<IValidateOptions<StoreOptions>, StoreModeValidator>();
+
         // Longer than Npgsql's 30-second default, and only for the migration. A per-chunk index build that
         // is cancelled leaves an invalid index, and the next start drops it and builds it again under the
         // same cap (gh#756). Validated on start like its siblings. The previous timeout is restored.
@@ -785,24 +828,29 @@ public static class Program
             sp.GetRequiredService<ITradingKillSwitch>(),
             sp.GetRequiredService<IAccountStageResolver>()));
         services.AddSingleton<IAccountStageResolver, ProjectXAccountStageResolver>();
-        services.AddScoped<ITradingAuditLogWriter, TradingAuditLogWriter>();
-        services.AddScoped<ITradingDailyCapCoordinator, TradingDailyCapCoordinator>();
-        services.AddScoped(sp => new TradingContractDenylist(
-            sp.GetRequiredService<IOptionsMonitor<TradingExecutionOptions>>(),
-            sp.GetRequiredService<InstrumentRegistry>()));
-        services.AddScoped<TradingWriteVenueAccountCache>();
-        // One session per process, not per request. The lock outlives a single order so a second replica
-        // cannot trade the same account (gh#772). Shutdown disposes it and releases the locks.
-        services.AddSingleton(sp => new TradingAccountWriterLock(
-            StoreConnection.Resolve(sp.GetRequiredService<IConfiguration>()),
-            sp.GetRequiredService<ILogger<TradingAccountWriterLock>>(),
-            sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<ITradingAccountWriterLock>(sp =>
-            sp.GetRequiredService<TradingAccountWriterLock>());
-        // Scoped, and one order operation per instance. TradingRiskGate throws if a second operation
-        // reuses it: the send-started flags would otherwise be cleared and a live send could be
-        // reported as safe to retry.
-        services.AddScoped<TradingRiskGate>();
+        // Only with a store. The audit log, the daily cap and the writer lock all live in it, and passthrough
+        // refuses Trading__Enabled at start, so nothing reaches these there (gh#1053).
+        if (!passthrough)
+        {
+            services.AddScoped<ITradingAuditLogWriter, TradingAuditLogWriter>();
+            services.AddScoped<ITradingDailyCapCoordinator, TradingDailyCapCoordinator>();
+            services.AddScoped(sp => new TradingContractDenylist(
+                sp.GetRequiredService<IOptionsMonitor<TradingExecutionOptions>>(),
+                sp.GetRequiredService<InstrumentRegistry>()));
+            services.AddScoped<TradingWriteVenueAccountCache>();
+            // One session per process, not per request. The lock outlives a single order so a second replica
+            // cannot trade the same account (gh#772). Shutdown disposes it and releases the locks.
+            services.AddSingleton(sp => new TradingAccountWriterLock(
+                StoreConnection.Resolve(sp.GetRequiredService<IConfiguration>()),
+                sp.GetRequiredService<ILogger<TradingAccountWriterLock>>(),
+                sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<ITradingAccountWriterLock>(sp =>
+                sp.GetRequiredService<TradingAccountWriterLock>());
+            // Scoped, and one order operation per instance. TradingRiskGate throws if a second operation
+            // reuses it: the send-started flags would otherwise be cleared and a live send could be
+            // reported as safe to retry.
+            services.AddScoped<TradingRiskGate>();
+        }
 
         // Under HTTP, exactly one authentication mode, complete — the token for StaticToken, the issuer,
         // client ids and resource URL for OAuth — and both directions of "both" refused, each naming its
@@ -911,8 +959,12 @@ public static class Program
             services.AddSingleton<IEmbeddingProvider, UnconfiguredEmbeddingProvider>();
         }
 
-        services.AddScoped<EmbeddingWriter>();
-        services.AddScoped<ObservationSearchService>();
+        // Both write to or read from the store; their tools are not published in passthrough (gh#1053).
+        if (!passthrough)
+        {
+            services.AddScoped<EmbeddingWriter>();
+            services.AddScoped<ObservationSearchService>();
+        }
 
         // The venue (gh#13). Configured means BOTH credentials present AND a data tier chosen; anything less
         // and the server still starts, serving everything that needs no venue, with the venue tools refusing
@@ -1002,7 +1054,26 @@ public static class Program
             services.AddScoped<IExecutionGateway, UnconfiguredExecutionGateway>();
         }
 
-        string connection = StoreConnection.Resolve(builder.Configuration);
+        if (passthrough)
+        {
+            AddPassthroughServices(services);
+        }
+        else
+        {
+            AddStoreServices(services, builder.Configuration);
+        }
+
+        AddMcpServer(services, builder.Configuration, mcp, passthrough);
+    }
+
+    /// <summary>
+    /// Everything that reads or writes the store, and the tool types that reach it. Persistent mode only.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The application configuration, for the connection string.</param>
+    private static void AddStoreServices(IServiceCollection services, IConfiguration configuration)
+    {
+        string connection = StoreConnection.Resolve(configuration);
 
         services.AddDbContext<TopstepXDbContext>(options => ConfigureStore(options, connection));
 
@@ -1142,6 +1213,50 @@ public static class Program
             provider.GetRequiredService<EfRecorderHealthStore>());
         services.AddScoped<RecorderHealthService>();
         services.AddScoped<RecorderHealthTools>();
+    }
+
+    /// <summary>
+    /// The services a passthrough process runs on (gh#1053, ADR-0029): no DbContext, no store-backed
+    /// service, no hosted service that writes, and only the tool types that need none of them.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <remarks>
+    /// <see cref="BarCacheService"/> is the same type persistent mode uses, built by its
+    /// <see cref="BarCacheService.Passthrough"/> factory so the bar plan, the contract choice and the pacing
+    /// are the code that is already tested, not a copy of it. A container built from here has no
+    /// <c>TopstepXDbContext</c> to resolve, so a store-backed service added to this list fails the build's
+    /// own validation rather than reaching for a database at call time.
+    /// </remarks>
+    private static void AddPassthroughServices(IServiceCollection services)
+    {
+        services.AddScoped(static provider => BarCacheService.Passthrough(
+            provider.GetRequiredService<IMarketDataGateway>(),
+            provider.GetRequiredService<BarSessionCalendar>(),
+            provider.GetRequiredService<InstrumentRegistry>(),
+            provider.GetRequiredService<ContractDirectory>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<BarCacheService>>(),
+            provider.GetRequiredService<HostTelemetry>()));
+
+        services.AddSingleton<InstrumentResolver>();
+
+        services.AddScoped<ReferenceTools>();
+        services.AddScoped<AccountTools>();
+        services.AddScoped<PassthroughBarTools>();
+        services.AddScoped<PassthroughIndicatorTools>();
+    }
+
+    /// <summary>The MCP server, its tools, its filters and its transport.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The application configuration.</param>
+    /// <param name="mcp">The transport options.</param>
+    /// <param name="passthrough">Whether <c>Store__Mode</c> is <c>Passthrough</c>.</param>
+    private static void AddMcpServer(
+        IServiceCollection services,
+        IConfiguration configuration,
+        McpOptions mcp,
+        bool passthrough)
+    {
 
         // One registration, one tool set, two ways in (ADR-0007). The transport is the only thing that
         // differs, and it is chosen here rather than by a second AddMcpServer call — registering the server
@@ -1157,15 +1272,31 @@ public static class Program
                 Name = typeof(Program).Assembly.GetName().Name ?? "MarqSpec.Mcp.TopstepX",
                 Version = ProductVersion.Read(),
             };
-        })
-            .WithToolsFromAssembly(typeof(Program).Assembly);
+        });
+
+        if (passthrough)
+        {
+            // An explicit list, not the assembly scan: the scan would publish every store-backed tool type,
+            // and each would fail at call time on a DbContext this container does not have. Hidden, not
+            // refusing, was the call on gh#1053 -- a tool a client never sees is one it never plans around.
+            // Trading and get_quote are not here either: StoreModeValidator refuses their switches at start.
+            server
+                .WithTools<ReferenceTools>()
+                .WithTools<AccountTools>()
+                .WithTools<PassthroughBarTools>()
+                .WithTools<PassthroughIndicatorTools>();
+        }
+        else
+        {
+            server.WithToolsFromAssembly(typeof(Program).Assembly);
+        }
 
         // The five order tools have no [McpServerToolType], so the assembly scan above does not publish
         // them. They are listed only when the master switch is on. Each method still refuses when trading
         // is disabled, which covers a call that arrives without a fresh list.
         TradingExecutionOptions trading = new();
-        TradingExecutionOptionsConfiguration.Bind(trading, builder.Configuration);
-        if (trading.Enabled)
+        TradingExecutionOptionsConfiguration.Bind(trading, configuration);
+        if (trading.Enabled && !passthrough)
         {
             server.WithTools<TradingOrderTools>();
         }
@@ -1174,8 +1305,8 @@ public static class Program
         // scan would publish it on every server. The recorder's write switch is not visible here.
         // PR 3 turns this on together with MarketData__RecordLatestQuotes.
         MarketDataOptions quotes = new();
-        builder.Configuration.GetSection(MarketDataOptions.SectionName).Bind(quotes);
-        if (quotes.GetQuoteEnabled)
+        configuration.GetSection(MarketDataOptions.SectionName).Bind(quotes);
+        if (quotes.GetQuoteEnabled && !passthrough)
         {
             services.AddScoped<LatestQuoteReader>();
             services.AddScoped<QuoteTools>();

@@ -759,6 +759,24 @@ Live reads count backfill requests still in the window, so a live read waits for
 stops the pass. HTTP 429 stops the pass. The last pass, including pages finished before a
 failure, is on `get_recorder_health` as `barBackfill`, because production exports no OTLP.
 
+## Passthrough mode (gh#1053)
+
+`Store__Mode=Passthrough` runs the server as a thin client over the venue. It keeps nothing: no
+database, no migration, no recorder. `ConnectionStrings__Default` is not read and Postgres does not
+need to be running. Every bar and indicator call reads the venue through the history pacer, so a
+busy client reaches the 50-per-30-seconds cap sooner than a cached one.
+
+Only these tools are listed: `list_instruments`, `search_contracts`, `get_market_session`,
+`list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`, `get_latest_bars`,
+`get_indicators` and `get_indicator_at`. The rest are not published.
+
+Startup refuses passthrough beside any of `Trading__Enabled`, `Store__Required`,
+`MarketData__RecordTape`, `MarketData__RecordLatestQuotes`, `MarketData__GetQuoteEnabled`,
+`MarketData__WarmIndicators`, `TapeExport__Enabled` or `Backfill__Enabled`, and names each one
+that is on. `rebuild-indicators`, `reselect-bars`, `export-tape` and `import-tape` exit 1.
+`GET /health/recorder` is not mapped; `/health` is unchanged. The default, `Persistent`, is
+today's behaviour. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+
 ## Troubleshooting
 
 ### Vendor DNS on a custom Docker network (gh#697)

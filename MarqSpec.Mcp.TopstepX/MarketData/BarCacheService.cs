@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MarqSpec.Mcp.TopstepX.Configuration;
 using MarqSpec.Mcp.TopstepX.Data;
 using MarqSpec.Mcp.TopstepX.Data.Entities;
 using MarqSpec.Mcp.TopstepX.Domain;
@@ -144,10 +145,11 @@ public sealed class BarCacheService
     /// </remarks>
     public static readonly TimeSpan PresentHorizon = TimeSpan.FromDays(7);
 
-    private readonly TopstepXDbContext _database;
+    private readonly StoreMode _mode;
+    private readonly TopstepXDbContext? _database;
     private readonly IMarketDataGateway _gateway;
     private readonly BarSessionCalendar _calendar;
-    private readonly IndicatorProjector _projector;
+    private readonly IndicatorProjector? _projector;
     private readonly InstrumentRegistry _registry;
     private readonly ContractDirectory _directory;
     private readonly TimeProvider _clock;
@@ -195,7 +197,33 @@ public sealed class BarCacheService
         TimeProvider clock,
         ILogger<BarCacheService> logger,
         HostTelemetry telemetry)
+        : this(
+            StoreMode.Persistent,
+            database ?? throw new ArgumentNullException(nameof(database)),
+            gateway,
+            calendar,
+            projector ?? throw new ArgumentNullException(nameof(projector)),
+            registry,
+            directory,
+            clock,
+            logger,
+            telemetry)
     {
+    }
+
+    private BarCacheService(
+        StoreMode mode,
+        TopstepXDbContext? database,
+        IMarketDataGateway gateway,
+        BarSessionCalendar calendar,
+        IndicatorProjector? projector,
+        InstrumentRegistry registry,
+        ContractDirectory directory,
+        TimeProvider clock,
+        ILogger<BarCacheService> logger,
+        HostTelemetry telemetry)
+    {
+        _mode = mode;
         _database = database;
         _gateway = gateway;
         _calendar = calendar;
@@ -206,6 +234,55 @@ public sealed class BarCacheService
         _logger = logger;
         _telemetry = telemetry;
     }
+
+    /// <summary>
+    /// The passthrough reader (gh#1053): the same plan and fetch a cold store makes, with no store under it.
+    /// </summary>
+    /// <param name="gateway">The venue.</param>
+    /// <param name="calendar">The session calendar deciding which buckets are expected.</param>
+    /// <param name="registry">What this server knows about each instrument.</param>
+    /// <param name="directory">The by-id contract memo.</param>
+    /// <param name="clock">The clock.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="telemetry">The app-owned meter and activity source.</param>
+    /// <returns>A reader that asks the venue for every window and keeps nothing.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Every read is the cold read.</b> Nothing is stored, so every expected bucket is missing, the present
+    /// band starts at <see cref="PresentHorizon"/> (the documented cold-store fallback, ADR-0020 §1), no
+    /// empty-range ledger answers a hole, and no stored trade date pins a contract. The plan, the candidate
+    /// selection and the page walk are the persistent path's own code, so a passthrough answer is exactly the
+    /// answer an empty store gives on its first read.
+    /// </para>
+    /// <para>
+    /// A factory rather than a second public constructor, so the container's constructor selection never
+    /// has two candidates to choose between, and so the mode is named at the one place it is chosen.
+    /// </para>
+    /// </remarks>
+    public static BarCacheService Passthrough(
+        IMarketDataGateway gateway,
+        BarSessionCalendar calendar,
+        InstrumentRegistry registry,
+        ContractDirectory directory,
+        TimeProvider clock,
+        ILogger<BarCacheService> logger,
+        HostTelemetry telemetry) =>
+        new(StoreMode.Passthrough, null, gateway, calendar, null, registry, directory, clock, logger, telemetry);
+
+    /// <summary>Whether this reader keeps no store (gh#1053).</summary>
+    public bool IsPassthrough => _mode == StoreMode.Passthrough;
+
+    /// <summary>The store, which a passthrough reader does not have.</summary>
+    /// <remarks>
+    /// Every persistent-only member reaches the database through here, so a passthrough reader that strayed
+    /// onto one fails naming the mode rather than with a null reference.
+    /// </remarks>
+    private TopstepXDbContext Store => _database ?? throw new InvalidOperationException(
+        "This bar reader runs with Store__Mode=Passthrough and has no store. Only GetBarsAsync is served.");
+
+    /// <summary>The projector, which a passthrough reader does not have.</summary>
+    private IndicatorProjector Projector => _projector ?? throw new InvalidOperationException(
+        "This bar reader runs with Store__Mode=Passthrough and projects nothing.");
 
     /// <summary>
     /// Reads bars for a window, fetching only what the store genuinely lacks.
@@ -239,6 +316,15 @@ public sealed class BarCacheService
         DateTimeOffset now = _clock.GetUtcNow();
         string venue = _gateway.VenueId;
 
+        // PASSTHROUGH (gh#1053) leaves before the first store query. Everything below this line reads or
+        // writes the store; ReadThroughAsync is the same plan and fetch with nothing under it.
+        if (IsPassthrough)
+        {
+            return await ReadThroughAsync(
+                instrument, resolutionMinutes, window, barSize, now, venue, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         // 1. What the store already holds, split by whether it can say WHICH CONTRACT produced it. A bucket
         // present but carrying no provenance (written before migration 20260823074908_AddBarContractId, or
         // backfilled by a gateway that has since started stamping one) is treated as though the store did not
@@ -253,7 +339,7 @@ public sealed class BarCacheService
         // and permanently downgrading the window's reported contract span to Unknown (gh#412). Naming them
         // lets the detector enumerate them on top of the grid. One query, both sets: the split is done here
         // rather than in two round-trips.
-        List<BucketProvenance> storedRows = await _database.Bars
+        List<BucketProvenance> storedRows = await Store.Bars
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
                 && b.ResolutionMinutes == resolutionMinutes
@@ -369,7 +455,7 @@ public sealed class BarCacheService
                 cancellationToken).ConfigureAwait(false);
 
             fetched = await SeriesUnitOfWork.RunAsync(
-                _database,
+                Store,
                 new SeriesKey.Resolution(venue, instrument.Symbol, resolutionMinutes).Describe(),
                 async token =>
                 {
@@ -382,20 +468,20 @@ public sealed class BarCacheService
                     // Saved BEFORE projecting, and this ordering is load-bearing. The projector reads the
                     // series back with a query, and a query does not see rows that are only tracked -- so
                     // projecting first silently produced no indicators at all, with no error anywhere.
-                    if (_database.ChangeTracker.HasChanges())
+                    if (Store.ChangeTracker.HasChanges())
                     {
-                        await _database.SaveChangesAsync(token).ConfigureAwait(false);
+                        await Store.SaveChangesAsync(token).ConfigureAwait(false);
                     }
 
                     if (written > 0)
                     {
-                        await _projector
+                        await Projector
                             .ProjectAsync(venue, instrument, resolutionMinutes, now, token)
                             .ConfigureAwait(false);
 
-                        if (_database.ChangeTracker.HasChanges())
+                        if (Store.ChangeTracker.HasChanges())
                         {
-                            await _database.SaveChangesAsync(token).ConfigureAwait(false);
+                            await Store.SaveChangesAsync(token).ConfigureAwait(false);
                         }
                     }
 
@@ -414,7 +500,7 @@ public sealed class BarCacheService
         //
         // Safe to drop tracking: nothing mutates a BarRecord downstream -- ToBar is a pure mapping -- and
         // IndicatorProjector's read of the same table already does exactly this.
-        List<BarRecord> rows = await _database.Bars
+        List<BarRecord> rows = await Store.Bars
             .AsNoTracking()
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
@@ -428,6 +514,82 @@ public sealed class BarCacheService
         _telemetry.CacheRead(CacheSeries.Bars, instrument.Symbol, resolutionMinutes, outcome);
 
         return new BarReadResult([.. rows.Select(IndicatorProjector.ToBar)], fetched, requests, history);
+    }
+
+    /// <summary>
+    /// The passthrough read (gh#1053): plan the whole window as missing, fetch it, and hand the closed bars
+    /// back without writing anything.
+    /// </summary>
+    /// <param name="instrument">The instrument.</param>
+    /// <param name="resolutionMinutes">The bar size in minutes.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="barSize">The bar size.</param>
+    /// <param name="now">The instant the read happens at.</param>
+    /// <param name="venue">The venue id.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <returns>The bars, ascending; <c>FetchedBuckets</c> is always zero because nothing was written.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The persistent path with the store taken out, not a second fetch flow.</b> The gap detector runs over
+    /// nothing stored, so every bucket the calendar expects is missing; <see cref="PlanAsync"/> cuts it into
+    /// the present band and the per-trade-date historical slices exactly as it does for a cold store;
+    /// <see cref="FetchAsync"/> walks the pages through the same pacer. Where two slices answer one bucket the
+    /// later one wins, which is what the persistent upsert's <c>ON CONFLICT DO UPDATE</c> does.
+    /// </para>
+    /// <para>
+    /// <b>What is lost is the memory, and only the memory.</b> No empty-range ledger means a range the venue
+    /// answered empty is asked again next call; no stored trade dates means the historical decision has no
+    /// tie-break against an earlier one (ADR-0020 §5) and is re-decided by volume each time.
+    /// </para>
+    /// </remarks>
+    private async Task<BarReadResult> ReadThroughAsync(
+        InstrumentId instrument,
+        int resolutionMinutes,
+        BarRange window,
+        TimeSpan barSize,
+        DateTimeOffset now,
+        string venue,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<BarRange> missing = BarGapDetector.FindMissing([], [], window, barSize, _calendar);
+
+        IReadOnlyList<PlannedRange> planned = missing.Count == 0
+            ? []
+            : await PlanAsync(venue, instrument, missing, now, cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyList<RangeSlice> toFetch = [.. planned.SelectMany(static range => range.Slices)];
+        HistoryCandidates history = HistoricalRangePlanner.SelectionOf(toFetch);
+
+        int requests = 0;
+        SortedDictionary<DateTimeOffset, Bar> bars = [];
+
+        if (planned.Count > 0)
+        {
+            _telemetry.GapFilled(instrument.Symbol, resolutionMinutes, GapReason.Absent, planned.Count);
+
+            (IReadOnlyList<FetchedSlice> slices, requests) = await FetchAsync(
+                instrument,
+                barSize,
+                toFetch,
+                new Dictionary<DateOnly, string>(),
+                now,
+                cancellationToken).ConfigureAwait(false);
+
+            foreach (FetchedSlice slice in slices)
+            {
+                foreach (Bar bar in slice.Closed)
+                {
+                    if (bar.OpenTime >= window.Start && bar.OpenTime < window.End)
+                    {
+                        bars[bar.OpenTime] = bar;
+                    }
+                }
+            }
+        }
+
+        _telemetry.CacheRead(CacheSeries.Bars, instrument.Symbol, resolutionMinutes, CacheOutcome.Miss);
+
+        return new BarReadResult([.. bars.Values], 0, requests, history);
     }
 
     /// <summary>
@@ -479,7 +641,7 @@ public sealed class BarCacheService
         // AsNoTracking on both: these are reads of a table written by raw SQL, so a tracked row here is a
         // copy the identity map would hand back to the next read in this scope in preference to the row the
         // statement wrote.
-        DateTimeOffset? latestOther = await _database.Bars
+        DateTimeOffset? latestOther = await Store.Bars
             .AsNoTracking()
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
@@ -489,7 +651,7 @@ public sealed class BarCacheService
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        IQueryable<BarRecord> front = _database.Bars
+        IQueryable<BarRecord> front = Store.Bars
             .AsNoTracking()
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
@@ -547,8 +709,12 @@ public sealed class BarCacheService
             return memoised;
         }
 
-        DateTimeOffset resolved = await TenureStartAsync(
-            venue, instrument, frontContractId, now, cancellationToken).ConfigureAwait(false);
+        // A passthrough reader holds no run of the front to anchor on, which is the cold store's case: the
+        // present band falls back to the horizon, exactly as TenureStartAsync answers an empty table (gh#1053).
+        DateTimeOffset resolved = IsPassthrough
+            ? now - PresentHorizon
+            : await TenureStartAsync(
+                venue, instrument, frontContractId, now, cancellationToken).ConfigureAwait(false);
 
         _tenureStarts[key] = resolved;
         return resolved;
@@ -637,7 +803,7 @@ public sealed class BarCacheService
 
         // AsNoTracking for the reason every read of Bars here is: the rows are written by SQL the change
         // tracker never sees, so a tracked copy is what the identity map would hand the next read in scope.
-        List<BucketProvenance> rows = await _database.Bars
+        List<BucketProvenance> rows = await Store.Bars
             .AsNoTracking()
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
@@ -1000,7 +1166,7 @@ public sealed class BarCacheService
         // would hand back to the NEXT call in this scope in preference to the row that call just read. The
         // context and the service are both scoped, and a refresh moves RecordedAt and ExpiresAt -- the two
         // columns this read exists to judge.
-        List<BarCoverageRecord> covered = await _database.BarCoverage
+        List<BarCoverageRecord> covered = await Store.BarCoverage
             .AsNoTracking()
             .Where(c => c.Venue == venue
                 && c.Instrument == instrument.Symbol
@@ -1786,7 +1952,7 @@ public sealed class BarCacheService
         int resolutionMinutes,
         DateTimeOffset first,
         DateTimeOffset last) =>
-        _database.Bars
+        Store.Bars
             .Where(b => b.Venue == venue
                 && b.Instrument == instrument.Symbol
                 && b.ResolutionMinutes == resolutionMinutes
@@ -1903,7 +2069,7 @@ public sealed class BarCacheService
         // The count the store reports, not the count this process predicted. They differ in exactly the case
         // this change is about: a bucket the pre-filter believed absent, which a concurrent fill had already
         // committed with the same numbers, is skipped by the WHERE above and is not a write.
-        return await _database.Database
+        return await Store.Database
             .ExecuteSqlRawAsync(UpsertBarsSql, parameters, cancellationToken)
             .ConfigureAwait(false);
     }
@@ -2028,7 +2194,7 @@ public sealed class BarCacheService
             new("expires", NpgsqlDbType.TimestampTz) { Value = (object?)expiresAt ?? DBNull.Value },
         ];
 
-        await _database.Database
+        await Store.Database
             .ExecuteSqlRawAsync(RecordCoverageSql, parameters, cancellationToken)
             .ConfigureAwait(false);
     }

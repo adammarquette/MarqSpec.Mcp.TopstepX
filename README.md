@@ -262,6 +262,11 @@ log that error and return their store exit codes. `/health` does not consult the
 The startup holder is still set once. Two processes migrating one database share one session
 advisory lock for the whole apply, so the second waits until the first apply has finished.
 
+`Store__Mode` is `Persistent` by default. `Passthrough` keeps no store at all: no database, no migration,
+and every bar and indicator call reads the venue, with indicators computed in memory per call. Only the
+tools that need no store are listed, and trading, the recorder, quotes, warmup, tape export, backfill and
+`Store__Required` are refused beside it ([ADR-0029](documentation/adr/0029-passthrough-mode-stores-nothing.md)).
+
 `Migrations__CommandTimeoutSeconds` is how long one migration command may run, in seconds. The default is
 `3600`. Npgsql's own default is 30, which is shorter than a per-chunk index-build migration on a large
 `Trades` hypertable: the command is cancelled, the invalid index is dropped, and the next start re-runs

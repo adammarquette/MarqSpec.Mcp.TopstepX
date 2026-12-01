@@ -247,6 +247,20 @@ page against either**, so check it against the code, never against another docum
   product and the honest answer is an empty `values[]`, not a number. The remedy is a continuous
   back-adjusted series, which this server does not build (gh#354).
 
+## Passthrough mode
+
+With `Store__Mode=Passthrough` ([ADR-0029](adr/0029-passthrough-mode-stores-nothing.md), gh#1053) the server
+keeps no store, and only the tools that need none are listed: `list_instruments`, `search_contracts`,
+`get_market_session`, `list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`,
+`get_latest_bars`, `get_indicators` and `get_indicator_at`. Every other tool on this page is hidden, not
+refusing. The four market-data tools keep their names, parameters and payloads, with these differences:
+
+- **Every call reads the venue.** `fetchedBuckets` is always 0, and a second identical read costs the same
+  history requests as the first.
+- **Indicators are computed per call** from the window plus `max(200, 3 × WarmupBars)` bars before it, one
+  contract run at a time, rounded as the store rounds. A smoothed indicator's late decimals can differ from a
+  persistent server's.
+
 ## Reference and session
 
 ### `list_instruments`

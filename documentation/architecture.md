@@ -1173,7 +1173,8 @@ there is no empty-range memo and `fetchedBuckets` is 0.
 `get_indicators` and `get_indicator_at` read the window plus `max(200, 3 × WarmupBars)` bars before it, run the
 projector's own per-contract computation and rounding in memory, and keep nothing. A smoothed indicator is
 seeded from the look-back's first bar instead of the store's, so its late decimals can differ from a
-persistent server's.
+persistent server's. That drift is accepted (gh#1053); a client that needs exact values reads `get_bars` and
+computes the indicator itself.
 
 ## Bar backfill — one HTTP pass, behind live reads
 

@@ -259,7 +259,8 @@ refusing. The four market-data tools keep their names, parameters and payloads, 
   history requests as the first.
 - **Indicators are computed per call** from the window plus `max(200, 3 × WarmupBars)` bars before it, one
   contract run at a time, rounded as the store rounds. A smoothed indicator's late decimals can differ from a
-  persistent server's.
+  persistent server's. That is accepted: a client that needs exact values reads the bars with `get_bars` and
+  computes the indicator itself.
 
 ## Reference and session
 

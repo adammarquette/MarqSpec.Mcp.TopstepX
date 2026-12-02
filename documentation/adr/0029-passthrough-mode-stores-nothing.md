@@ -72,11 +72,13 @@ There is no empty-range memo, so a range the vendor answers empty is asked again
 
 A smoothed indicator (EMA, RSI, ADX) is seeded from the start of the look-back rather than from all stored
 history, so its late decimals can differ from a persistent server's. Simple ones (SMA, true range, session
-VWAP) match, because the look-back covers their whole period and the session's open.
+VWAP) match, because the look-back covers their whole period and the session's open. The operator accepted
+this drift on gh#1053: a client that needs exact values reads the bars with `get_bars` and computes the
+indicator itself.
 
 Persistent mode is unchanged: same container, same tool list, same descriptions.
 
 ## Follow-ups
 
 `get_key_levels`, `get_market_snapshot` and the session bar and indicator tools could be served in memory the
-same way. Each is a separate change with its own look-back question.
+same way. Each is a separate change with its own look-back question, tracked in gh#1056.

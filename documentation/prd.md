@@ -6,9 +6,8 @@ What this server must do, as numbered requirements. **`R-#` ids are stable and n
 cited from C# XML docs, from issues, and from the ADRs, so a renumber silently redirects every reference.
 A requirement that turns out to be wrong is superseded by a new one and marked, never overwritten.
 
-**Scope — what the SERVER must do.** Build hygiene, the pipeline and the release path carry no `R-#`: they
-are the [platform contract](agents/platform.md)'s, and a build setting is justified there or on its own
-reasoning. **An id this file does not define is not a requirement of this project**, however confidently it
+**Scope — what the SERVER must do.** Build hygiene, the pipeline and the release path carry no `R-#`.
+A build setting is justified on its own reasoning. **An id this file does not define is not a requirement of this project**, however confidently it
 is cited. This repository's scaffolding was extracted from `MarqSpec.Client.ProjectX`, whose PRD numbers
 further and differently, so a citation that does not resolve below is residue from it rather than a
 requirement (gh#172). **That sentence is enforced, not merely asserted:**
@@ -447,7 +446,7 @@ The server serves OHLCV bars for a futures instrument at a requested resolution 
   initial balance is refused when the resolution is coarser than the hour it measures. Both are absences,
   never a well-formed number taken from a wider period.
 
-## R-4 — Read-only venue boundary
+## R-4 — Gated order boundary
 
 - **R-4.1** **A venue write exists only behind `TradingRiskGate`.** `Trading__Enabled` defaults to false and
   refuses every order operation, including cancel and close, before the vendor client is called and with no

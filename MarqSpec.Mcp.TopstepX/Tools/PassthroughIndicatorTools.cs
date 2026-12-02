@@ -82,7 +82,8 @@ public sealed class PassthroughIndicatorTools(
         + "computes the values in memory, and keeps nothing. Each contract run is computed on its own, so a "
         + "value never smooths across a roll. A smoothed indicator (ema, rsi, adx) is seeded from the start of "
         + "the look-back rather than from all history, so its late decimals can differ from a server that "
-        + "keeps a store. A bucket the indicator cannot measure yet is absent from `values`, never zero. "
+        + "keeps a store; when exact values matter, read the bars with get_bars and compute the indicator "
+        + "yourself. A bucket the indicator cannot measure yet is absent from `values`, never zero. "
         + "`contracts` describes the bars in the window, as get_bars does; values from different contracts "
         + "are not comparable.")]
     public async Task<ToolPayloads.IndicatorSeries> GetIndicators(

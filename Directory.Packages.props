@@ -36,7 +36,7 @@
       only — it is a request-pipeline seam. 10.0.x to match the framework line the web host already pulls, for
       the same transitive-pinning reason as the Microsoft.Extensions.* packages below.
     -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup Label="Venue">
@@ -52,9 +52,9 @@
   </ItemGroup>
 
   <ItemGroup Label="Persistence">
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageVersion Include="Npgsql" Version="10.0.3" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <!-- pgvector: the CLR type plus its EF Core mapping. Both are needed; the type alone does not map. -->
@@ -117,16 +117,16 @@
       Google Drive cold storage. The client is constructed only when TapeExport__Drive__FolderId and a
       service-account value are both set; tests use a fake and never this package's network. Host only.
     -->
-    <PackageVersion Include="Google.Apis.Drive.v3" Version="1.78.0.4313" />
+    <PackageVersion Include="Google.Apis.Drive.v3" Version="1.78.0.4327" />
   </ItemGroup>
 
   <ItemGroup Label="Test stack">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
     <!-- LICENSE CAP: FluentAssertions v8+ is commercially licensed. Do not bump past 7.x. -->
     <PackageVersion Include="FluentAssertions" Version="7.2.2" />
-    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- FakeTimeProvider. Session rules are wall-clock rules, so a test has to be able to stand
          at 15:58 on a Tuesday or at 03:00 on a Sunday exactly. -->
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />

@@ -20,8 +20,9 @@ cited anywhere in the tree against this file and fails CI on one that does not, 
 The server serves OHLCV bars for a futures instrument at a requested resolution and time window.
 
 **Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough` there is no store, so R-1.1, R-1.3 and
-R-1.7 do not apply: every read asks the vendor through the same pacer and nothing is kept. Every other R-1
-requirement still holds. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+R-1.7 do not apply: every read asks the vendor through the same pacer and nothing is kept. R-1.12's session
+bars are derived from base bars read for the call rather than stored ones, and are not stored (gh#1056).
+Every other R-1 requirement still holds. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-1.1** Bars are served from a local store. The vendor is called **only** for buckets the store does not
   hold.
@@ -376,6 +377,11 @@ moves with the window start rather than a replay of a whole stored series, and n
   [ADR-0022](adr/0022-session-bars-derived-complete-or-absent.md) (gh#501, gh#496).
 
 ## R-3 — Key levels
+
+**Passthrough carve-out (gh#1056).** With `Store__Mode=Passthrough` no tape is recorded, so R-3.6's
+tape-derived family is accepted and always **absent**, with the reason `no tape in passthrough`. Every other
+R-3 requirement still holds over bars read for the call. See
+[ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-3.1** Support and resistance are reported as **zones**, not lines, sized in ATR multiples so a zone is
   comparably wide across instruments.

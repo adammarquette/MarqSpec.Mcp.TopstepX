@@ -253,7 +253,8 @@ With `Store__Mode=Passthrough` ([ADR-0029](adr/0029-passthrough-mode-stores-noth
 keeps no store, and only the tools that need none are listed: `list_instruments`, `search_contracts`,
 `get_market_session`, `list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`,
 `get_latest_bars`, `get_indicators`, `get_indicator_at`, `get_key_levels`, `get_market_snapshot`,
-`get_session_bars` and `get_latest_session_bars` (gh#1056). Every other tool on this page is hidden, not
+`get_session_bars`, `get_latest_session_bars`, `get_session_indicators` and `get_session_indicator_at`
+(gh#1056). Every other tool on this page is hidden, not
 refusing. The market-data tools keep their names, parameters and payloads, with these differences:
 
 - **Every call reads the venue.** `fetchedBuckets` is always 0, and a second identical read costs the same
@@ -270,6 +271,9 @@ refusing. The market-data tools keep their names, parameters and payloads, with 
 - **Session bars are derived from base bars read for the call.** A session is still whole or absent with a
   reason, and one older than the vendor's history is `Incomplete`. A call about sessions that have not closed
   makes no request.
+- **Session indicators are computed per call** over the window's sessions plus `max(20, 3 × WarmupBars)`
+  sessions before it. A 14-period RSI reads 45 sessions. A period whose warm-up reaches past the vendor's
+  history cannot measure. Unlike persistent mode, no earlier `get_session_bars` call is needed.
 
 ## Reference and session
 

@@ -497,7 +497,7 @@ public sealed class SessionBarService
     /// trading day". So the invariant is enforced at the boundary that states it, naming the date, rather
     /// than left as a property of the sequence above happening to hold.
     /// </remarks>
-    private static SessionBarReadResult Verified(
+    internal static SessionBarReadResult Verified(
         IReadOnlyList<DateOnly> asked,
         IReadOnlyList<SessionBar> bars,
         IReadOnlyList<SessionBarOutcome> absent,
@@ -631,7 +631,7 @@ public sealed class SessionBarService
     /// <param name="tradeDates">The dates as asked for.</param>
     /// <param name="absences">The absence for each date that has one.</param>
     /// <returns>The absences, in the caller's order.</returns>
-    private static IReadOnlyList<SessionBarOutcome> InAskedOrder(
+    internal static IReadOnlyList<SessionBarOutcome> InAskedOrder(
         IReadOnlyList<DateOnly> tradeDates,
         Dictionary<DateOnly, SessionBarOutcome> absences) =>
         [.. tradeDates.Where(absences.ContainsKey).Select(d => absences[d])];

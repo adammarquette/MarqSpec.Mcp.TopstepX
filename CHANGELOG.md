@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`Store__Mode=Passthrough`: a thin client that stores nothing** (gh#1053,
+  [ADR-0029](documentation/adr/0029-passthrough-mode-stores-nothing.md)). No database, no migration, no
+  recorder. `get_bars`, `get_latest_bars`, `get_indicators` and `get_indicator_at` read the venue on every
+  call, and indicators are computed in memory per call. Only the eleven tools that need no store are listed;
+  the rest are hidden. Trading, the recorder, quotes, warmup, tape export, backfill and `Store__Required` are
+  refused at startup beside it, and the store verbs exit 1. The default, `Persistent`, is unchanged.
+- **Key levels, the market snapshot and the session tools in passthrough** (gh#1056). `get_key_levels`,
+  `get_market_snapshot`, `get_session_bars`, `get_latest_session_bars`, `get_session_indicators` and
+  `get_session_indicator_at` are listed in passthrough and read the venue on every call, with the persistent
+  payloads. Session indicators read a look-back of `max(20, 3 × WarmupBars)` sessions. The volume key-level methods come back absent with
+  `no tape in passthrough`. The snapshot makes one read per resolution for its bars, indicators and levels.
+
 ### Changed
 
 - **MCP SDK 2.4.0** (from 2.3.0). The SDK still ignores a key a tool does not declare and still reports a

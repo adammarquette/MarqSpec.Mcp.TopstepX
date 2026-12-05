@@ -19,6 +19,11 @@ cited anywhere in the tree against this file and fails CI on one that does not, 
 
 The server serves OHLCV bars for a futures instrument at a requested resolution and time window.
 
+**Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough` there is no store, so R-1.1, R-1.3 and
+R-1.7 do not apply: every read asks the vendor through the same pacer and nothing is kept. R-1.12's session
+bars are derived from base bars read for the call rather than stored ones, and are not stored (gh#1056).
+Every other R-1 requirement still holds. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+
 - **R-1.1** Bars are served from a local store. The vendor is called **only** for buckets the store does not
   hold.
 - **R-1.2** "Does not hold" is decided against the **session calendar**, not against a dense clock grid: a
@@ -234,6 +239,11 @@ The server serves OHLCV bars for a futures instrument at a requested resolution 
 
 ## R-2 — Pre-computed indicators
 
+**Passthrough carve-out (gh#1053, gh#1056).** With `Store__Mode=Passthrough`, R-2.1 and R-2.13 do not apply:
+indicators are computed in memory on each read from the bars that read fetched, seeded from a look-back that
+moves with the window start rather than a replay of a whole stored series, and nothing is stored. See
+[ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+
 - **R-2.1** Indicator values are computed **when bars are written, and on the first read that finds the
   catalogue has outrun the store** — a `(Indicator, Period)` pair the catalogue computes, the stored bars
   justify, and `IndicatorValues` holds no row for. A read never reaches the vendor: every bar a projection
@@ -368,6 +378,11 @@ The server serves OHLCV bars for a futures instrument at a requested resolution 
 
 ## R-3 — Key levels
 
+**Passthrough carve-out (gh#1056).** With `Store__Mode=Passthrough` no tape is recorded, so R-3.6's
+tape-derived family is accepted and always **absent**, with the reason `no tape in passthrough`. Every other
+R-3 requirement still holds over bars read for the call. See
+[ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+
 - **R-3.1** Support and resistance are reported as **zones**, not lines, sized in ATR multiples so a zone is
   comparably wide across instruments.
 - **R-3.2** A level's significance is its prominence in ATR multiples, so scores compare across instruments and
@@ -461,6 +476,12 @@ The server serves OHLCV bars for a futures instrument at a requested resolution 
   transmitting.
 
 ## R-5 — The tool surface
+
+**Passthrough carve-out (gh#1056).** With `Store__Mode=Passthrough`, R-5.12's "read stored series only" does not
+apply: session indicators are computed on each call from session bars derived for the window plus a look-back of
+`max(20, 3 × WarmupBars)` sessions, and nothing is stored. A period whose warm-up reaches past the vendor's
+history cannot measure; a look-back that runs out of calendar or passes the base-bucket cap is refused, naming a
+shorter period. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-5.1** Tools are exposed over MCP on **both** stdio and streamable HTTP, from one host and one
   registration ([ADR-0007](adr/0007-dual-transport.md)).

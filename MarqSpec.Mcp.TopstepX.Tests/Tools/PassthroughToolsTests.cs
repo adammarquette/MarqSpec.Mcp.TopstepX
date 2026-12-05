@@ -138,6 +138,23 @@ public sealed class PassthroughToolsTests
     }
 
     [Fact]
+    public async Task GetIndicatorAt_ExactlyOnABarOpen_ReturnsThatBar()
+    {
+        IndicatorCatalog catalog = Catalog();
+        PassthroughIndicatorTools tools = IndicatorTools(Gateway(Contract), catalog);
+
+        // The bar that opened at this instant is the market's information at it, so it is included.
+        ToolPayloads.IndicatorReading reading = await tools.GetIndicatorAt(
+            "ES", 5, "atr", Bucket(25), cancellationToken: CancellationToken.None);
+
+        IReadOnlyList<decimal?> expected = catalog.Resolve("atr", null).Compute(Bars(Contract));
+
+        reading.BucketStart.Should().Be(Bucket(25));
+        reading.Value.Should().Be(
+            Math.Round(expected[25]!.Value, TopstepXDbContext.PriceScale, MidpointRounding.AwayFromZero));
+    }
+
+    [Fact]
     public async Task GetIndicatorAt_BeforeAnyMeasurableBar_CannotMeasure()
     {
         PassthroughIndicatorTools tools = IndicatorTools(Gateway(Contract), Catalog());
@@ -169,17 +186,64 @@ public sealed class PassthroughToolsTests
             : (decimal?)null));
     }
 
-    [Fact]
-    public void TheLookBack_IsAtLeastTheMinimum_AndCoversThreeWarmups()
+    [Theory]
+    [InlineData(10, 200)]
+    [InlineData(66, 200)]
+    [InlineData(67, 201)]
+    [InlineData(100, 300)]
+    public void TheLookBack_Is200Bars_OrThreeWarmupsWhenLonger(int emaPeriod, int expected)
     {
-        IndicatorCatalog catalog = Catalog();
+        // Literal numbers, not the constants: the look-back is what ADR-0029 and the tool description promise.
+        IIndicator ema = Catalog(emaPeriod).Resolve("ema", null);
 
-        PassthroughIndicatorTools.LookbackBars(catalog.Resolve("atr", null))
-            .Should().Be(PassthroughIndicatorTools.MinimumLookbackBars);
+        ema.WarmupBars.Should().Be(emaPeriod, "an EMA warms up over its period");
+        PassthroughIndicatorTools.LookbackBars(ema).Should().Be(expected);
+    }
 
-        IIndicator ema = catalog.Resolve("ema", null);
-        PassthroughIndicatorTools.LookbackBars(ema).Should().Be(
-            Math.Max(PassthroughIndicatorTools.MinimumLookbackBars, 3 * ema.WarmupBars));
+    [Fact]
+    public async Task GetIndicators_ReadsTheLookBackFromTheVenue_BeforeTheWindow()
+    {
+        // An EMA of 1,000 five-minute bars reads 3,000 bars back. The read reaches four bar spans per bar plus
+        // four days, so its first request starts about 45 days before the window: more than 40 days back, where
+        // one warm-up instead of three would reach only about 18.
+        CountingGateway gateway = Gateway(Contract);
+        PassthroughIndicatorTools tools = IndicatorTools(gateway, Catalog(1_000));
+
+        await tools.GetIndicators(
+            "ES", 5, "ema", Bucket(20), Bucket(30), cancellationToken: CancellationToken.None);
+
+        gateway.EarliestRequestedStart.Should().NotBeNull();
+        gateway.EarliestRequestedStart!.Value.Should().BeOnOrBefore(Bucket(20).AddDays(-40));
+    }
+
+    [Fact]
+    public async Task GetIndicators_RefusesCleanly_WhenTheLookBackPushesTheReadPastTheDetectionCap()
+    {
+        // A MaxRows above the detection cap lets a 250,000-bucket window through ValidateWindow. The look-back
+        // in front of it is past the cap, and is refused before the venue is asked.
+        IOptions<MarketDataOptions> wide = Options.Create(new MarketDataOptions
+        {
+            Instruments = "ES,NQ",
+            MaxRows = 1_000_000,
+            SessionCloseCentral = "16:00",
+        });
+        CountingGateway gateway = Gateway(Contract);
+        PassthroughIndicatorTools tools = new(
+            new InstrumentResolver(new InstrumentRegistry(wide), new StoreAvailabilityHolder()),
+            Cache(gateway),
+            Catalog(),
+            new ToolGuards(wide));
+
+        Func<Task> call = () => tools.GetIndicators(
+            "ES",
+            1,
+            "atr",
+            Bucket(0).AddMinutes(-BarGapDetector.MaxBucketsPerPass),
+            Bucket(0),
+            cancellationToken: CancellationToken.None);
+
+        (await call.Should().ThrowAsync<McpException>()).WithMessage("*look-back*");
+        gateway.BarRequests.Should().Be(0);
     }
 
     [Fact]
@@ -205,8 +269,8 @@ public sealed class PassthroughToolsTests
         new(new Dictionary<string, IEnumerable<Bar>>(StringComparer.Ordinal) { [contract] = Bars(contract) },
             contract);
 
-    private static IndicatorCatalog Catalog() =>
-        new(Options.Create(new IndicatorOptions { AtrPeriod = 3, RsiPeriod = 3 }),
+    private static IndicatorCatalog Catalog(int emaPeriod = 20) =>
+        new(Options.Create(new IndicatorOptions { AtrPeriod = 3, RsiPeriod = 3, EmaPeriod = emaPeriod }),
             BarSessionCalendar.Parse("16:00", []));
 
     private BarCacheService Cache(IMarketDataGateway gateway) =>

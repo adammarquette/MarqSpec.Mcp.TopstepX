@@ -1266,6 +1266,7 @@ public static class Program
         services.AddScoped<PassthroughSnapshotTools>();
         services.AddScoped<PassthroughSessionBarReader>();
         services.AddScoped<PassthroughSessionBarTools>();
+        services.AddScoped<PassthroughSessionIndicatorTools>();
     }
 
     /// <summary>The MCP server, its tools, its filters and its transport.</summary>
@@ -1309,7 +1310,8 @@ public static class Program
                 .WithTools<PassthroughIndicatorTools>()
                 .WithTools<PassthroughKeyLevelTools>()
                 .WithTools<PassthroughSnapshotTools>()
-                .WithTools<PassthroughSessionBarTools>();
+                .WithTools<PassthroughSessionBarTools>()
+                .WithTools<PassthroughSessionIndicatorTools>();
         }
         else
         {

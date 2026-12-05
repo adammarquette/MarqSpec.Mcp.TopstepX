@@ -277,7 +277,7 @@ refusing. The market-data tools keep their names, parameters and payloads, with 
   history cannot measure. Unlike persistent mode, no earlier `get_session_bars` call is needed. Two looks-back
   are refused before the venue is asked, naming a shorter period: one that runs out of sessions in the calendar
   days the server walks back over (a holiday-dense calendar), and one whose base buckets pass the 250,000-bucket
-  detection cap. At the shipped 30-minute base the cap needs a look-back of about 1,300 sessions; at a one-minute
+  detection cap. At the shipped 30-minute base the cap needs a look-back of about 3,700 sessions; at a one-minute
   base a 60-period EMA (180 sessions) reaches it.
 
 ## Reference and session

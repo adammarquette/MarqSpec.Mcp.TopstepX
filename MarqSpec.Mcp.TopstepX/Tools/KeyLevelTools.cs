@@ -245,15 +245,24 @@ public sealed class KeyLevelTools(
             _detection, detectable, coverage, detectable.Count, detection, requested, overhang, scale, volumeAbsent);
     }
 
-    /// <summary>The level set for a read that found no bars at all: every requested method absent, "no data".</summary>
+    /// <summary>
+    /// The level set for a read that found no bars at all: every requested method absent, "no data", except
+    /// the volume methods when <paramref name="volumeAbsent"/> names why they could never run.
+    /// </summary>
     /// <param name="configured">The operator's detection defaults, for the method weights.</param>
     /// <param name="detection">The detection the call would have run under.</param>
     /// <param name="requested">The requested methods.</param>
+    /// <param name="volumeAbsent">
+    /// Why the volume methods are absent whatever the bars, or <see langword="null"/>. Passthrough passes its
+    /// no-tape reason (gh#1056), so an empty read does not report a fact about the window for a method that
+    /// has no tape to read in any window.
+    /// </param>
     /// <returns>The empty level set.</returns>
     internal static ToolPayloads.LevelSet Empty(
         KeyLevelDetectionOptions configured,
         KeyLevelOptions detection,
-        IReadOnlyList<ILevelMethod> requested) =>
+        IReadOnlyList<ILevelMethod> requested,
+        string? volumeAbsent = null) =>
         AssembleLevelSet(
             configured,
             [],
@@ -262,7 +271,8 @@ public sealed class KeyLevelTools(
             detection,
             requested,
             overhang: false,
-            scale: []);
+            scale: [],
+            volumeAbsent);
 
     /// <summary>
     /// What detection runs over, from an ascending series: its coverage, the contract in front, the ATR scale
@@ -344,15 +354,18 @@ public sealed class KeyLevelTools(
                 methodResults.Add(new ToolPayloads.LevelMethodResult(method.Name, method.Family, weight, [], reason));
             }
 
-            if (detectable.Count == 0)
-            {
-                Refuse("no data");
-                continue;
-            }
-
+            // The volume reason is checked first. Persistent mode sets it only over a window that has bars, so
+            // the order changes nothing there; passthrough sets it always, and "no tape" is the truer reason
+            // when there is no tape in any window.
             if (method.Family == VolumeLevels.FamilyName && volumeAbsent is not null)
             {
                 Refuse(volumeAbsent);
+                continue;
+            }
+
+            if (detectable.Count == 0)
+            {
+                Refuse("no data");
                 continue;
             }
 

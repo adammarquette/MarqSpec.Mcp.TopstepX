@@ -105,6 +105,26 @@ public sealed class PassthroughLevelAndSnapshotToolsTests
     }
 
     [Fact]
+    public async Task GetKeyLevels_VolumeMethods_SayNoTape_EvenWhenTheVenueReturnsNoBars()
+    {
+        PassthroughKeyLevelTools tools = KeyLevels(Gateway([]));
+
+        ToolPayloads.LevelSet levels = await tools.GetKeyLevels(
+            "ES",
+            5,
+            methods: "swing,volume-poc,volume-vah,volume-val,volume-traded",
+            cancellationToken: CancellationToken.None);
+
+        levels.DetectedOverBars.Should().Be(0);
+        levels.Methods.Should().NotBeNull();
+        levels.Methods!.Where(m => m.Name.StartsWith("volume-", StringComparison.Ordinal))
+            .Should().HaveCount(4)
+            .And.OnlyContain(m => m.AbsentReason == PassthroughKeyLevelTools.NoTapeReason && m.Levels.Count == 0,
+                "passthrough never has a tape, so an empty read is not why the volume methods are absent");
+        levels.Methods!.Single(m => m.Name == "swing").AbsentReason.Should().Be("no data");
+    }
+
+    [Fact]
     public async Task GetKeyLevels_RefusesAnUnknownMethod_BeforeAskingTheVenue()
     {
         CountingGateway gateway = Gateway();

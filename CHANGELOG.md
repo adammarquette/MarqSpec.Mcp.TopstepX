@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call, and indicators are computed in memory per call. Only the eleven tools that need no store are listed;
   the rest are hidden. Trading, the recorder, quotes, warmup, tape export, backfill and `Store__Required` are
   refused at startup beside it, and the store verbs exit 1. The default, `Persistent`, is unchanged.
+- **Key levels, the market snapshot and session bars in passthrough** (gh#1056). `get_key_levels`,
+  `get_market_snapshot`, `get_session_bars` and `get_latest_session_bars` are listed in passthrough and read
+  the venue on every call, with the persistent payloads. The volume key-level methods come back absent with
+  `no tape in passthrough`. The snapshot makes one read per resolution for its bars, indicators and levels.
 
 ### Changed
 

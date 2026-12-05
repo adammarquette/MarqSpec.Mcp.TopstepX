@@ -252,8 +252,9 @@ page against either**, so check it against the code, never against another docum
 With `Store__Mode=Passthrough` ([ADR-0029](adr/0029-passthrough-mode-stores-nothing.md), gh#1053) the server
 keeps no store, and only the tools that need none are listed: `list_instruments`, `search_contracts`,
 `get_market_session`, `list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`,
-`get_latest_bars`, `get_indicators` and `get_indicator_at`. Every other tool on this page is hidden, not
-refusing. The four market-data tools keep their names, parameters and payloads, with these differences:
+`get_latest_bars`, `get_indicators`, `get_indicator_at`, `get_key_levels`, `get_market_snapshot`,
+`get_session_bars` and `get_latest_session_bars` (gh#1056). Every other tool on this page is hidden, not
+refusing. The market-data tools keep their names, parameters and payloads, with these differences:
 
 - **Every call reads the venue.** `fetchedBuckets` is always 0, and a second identical read costs the same
   history requests as the first.
@@ -261,6 +262,14 @@ refusing. The four market-data tools keep their names, parameters and payloads, 
   contract run at a time, rounded as the store rounds. A smoothed indicator's late decimals can differ from a
   persistent server's. That is accepted: a client that needs exact values reads the bars with `get_bars` and
   computes the indicator itself.
+- **`get_key_levels` detects over the last `lookbackBars` closed bars read for the call.** The volume methods
+  are accepted and always absent, with the reason `no tape in passthrough`: no tape is recorded.
+- **`get_market_snapshot` makes one read per resolution.** It reaches back far enough for the bars shown, the
+  200 bars the levels use and every indicator's look-back, and computes all three from that read. A default
+  call (5 and 60 minutes) costs about two to four history requests.
+- **Session bars are derived from base bars read for the call.** A session is still whole or absent with a
+  reason, and one older than the vendor's history is `Incomplete`. A call about sessions that have not closed
+  makes no request.
 
 ## Reference and session
 

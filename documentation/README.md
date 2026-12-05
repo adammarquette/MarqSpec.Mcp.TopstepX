@@ -38,7 +38,7 @@ rather than reword it.
 
 | Document | ~tok | Read it when |
 |---|---:|---|
-| [`prd.md`](prd.md) | 19.9K | You need **what is required**, or you are citing an `R-#`. Ids are stable and never renumbered, and a citation that does not resolve here fails CI. |
+| [`prd.md`](prd.md) | 20.0K | You need **what is required**, or you are citing an `R-#`. Ids are stable and never renumbered, and a citation that does not resolve here fails CI. |
 | [`architecture.md`](architecture.md) | 31.5K | You need **how the pieces fit** — the cache-aside path, the projection, the transports. |
 | [`mcp-tool-catalogue`](mcp-tool-catalog.md) | 31.8K | You are adding, changing or calling a tool. The tool surface is a contract; this is it. |
 | [`data-dictionary.md`](data-dictionary.md) | 16.3K | You need the data model — the fourteen tables, their keys, and why each key is shaped that way. |
@@ -52,7 +52,7 @@ rather than reword it.
 | [`deployment.md`](deployment.md#railway-gh758) | 15.2K | Release is GHCR publish only (`release.yml`); running an instance — Docker pull/compose, **Railway** (`.railway/railway.ts`: services, shared variables, the headless staging seed service, volume permissions, two-recorder window, dashboard-only steps, tape retention after export; gh#758, gh#763, ADR-0025 draft), env vars, `check-deployment.sh`, operator rollback, the migration command timeout against a healthcheck that cannot see a process that is not listening yet (gh#756), vendor DNS on a custom compose network (gh#697), bar backfill off by default (gh#899), moving the server to OAuth with WorkOS AuthKit (gh#997), passthrough mode that stores nothing (gh#1053). |
 | [`work-estimate-rubric.md`](work-estimate-rubric.md) | 1.0K | You are setting a `Work Estimate` on an issue. |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | 6.0K | Branching, claiming, commits, PRs, and the Definition of Done. |
-| [`../AGENTS.md`](../AGENTS.md) | 3.0K | Loads automatically. The non-negotiables and the routing table. |
+| [`../AGENTS.md`](../AGENTS.md) | 3.1K | Loads automatically. The non-negotiables and the routing table. |
 
 ## Decisions — [`adr/`](adr/README.md)
 

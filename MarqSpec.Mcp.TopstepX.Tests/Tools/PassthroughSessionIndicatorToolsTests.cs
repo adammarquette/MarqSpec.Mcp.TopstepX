@@ -120,6 +120,85 @@ public sealed class PassthroughSessionIndicatorToolsTests
     }
 
     [Fact]
+    public async Task GetSessionIndicatorAt_ReadsTheAnsweringSession_PlusTheWholeLookBack()
+    {
+        CountingGateway gateway = Gateway();
+        PassthroughSessionIndicatorTools tools = Tools(gateway, Catalog());
+
+        await tools.GetSessionIndicatorAt(
+            "ES",
+            "rth",
+            "ema",
+            MarketClock.FromMarket(_thursday, new TimeOnly(11, 0)).ToUniversalTime(),
+            cancellationToken: CancellationToken.None);
+
+        // Wednesday answers and the 20 sessions before it are the look-back: 21 sessions, so the read starts at
+        // the open of the 21st-last trading day and not a session later or earlier.
+        List<DateOnly> days = [.. TradingDays()];
+        DateTimeOffset firstOpen = MarketClock.FromMarket(days[^21], new TimeOnly(8, 30)).ToUniversalTime();
+        DateTimeOffset closeBefore = MarketClock.FromMarket(days[^22], new TimeOnly(15, 0)).ToUniversalTime();
+        gateway.EarliestRequestedStart.Should().NotBeNull();
+        gateway.EarliestRequestedStart!.Value.Should().BeOnOrBefore(firstOpen)
+            .And.BeOnOrAfter(closeBefore, "the 22nd-last session is not part of the look-back");
+    }
+
+    [Fact]
+    public async Task GetSessionIndicatorAt_RefusesALookBackThatRunsOutOfCalendar_BeforeAskingTheVenue()
+    {
+        // Every weekday from May to 12 August declared a holiday: 99 calendar days back from Thursday hold only
+        // five rth sessions, fewer than the 21 the reading needs.
+        List<string> holidays = [];
+        for (DateOnly day = new(2026, 5, 1); day <= new DateOnly(2026, 8, 12); day = day.AddDays(1))
+        {
+            if (day.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+            {
+                holidays.Add(day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        CountingGateway gateway = Gateway();
+        PassthroughSessionIndicatorTools tools = Tools(
+            gateway, Catalog(), calendar: BarSessionCalendar.Parse("16:00", holidays));
+
+        Func<Task> call = () => tools.GetSessionIndicatorAt(
+            "ES",
+            "rth",
+            "ema",
+            MarketClock.FromMarket(_thursday, new TimeOnly(11, 0)).ToUniversalTime(),
+            cancellationToken: CancellationToken.None);
+
+        (await call.Should().ThrowAsync<McpException>())
+            .WithMessage("The look-back of 21 rth sessions reaches past the 99 calendar days*Ask for a shorter period.");
+        gateway.BarRequests.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetSessionIndicators_RefusesALookBackPastTheBaseBucketCap_BeforeAskingTheVenue()
+    {
+        // A one-minute base: a 60-period EMA looks back 180 sessions, about 250 calendar days of one-minute
+        // buckets, past the 250,000-bucket detection cap.
+        IOptions<MarketDataOptions> options = Options.Create(new MarketDataOptions
+        {
+            Instruments = "ES,NQ",
+            MaxRows = 5_000,
+            SessionCloseCentral = "16:00",
+            Sessions = new Dictionary<string, SessionOptions>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["rth"] = new SessionOptions { Window = "08:30-15:00", BaseResolutionMinutes = 1 },
+            },
+        });
+        CountingGateway gateway = Gateway();
+        PassthroughSessionIndicatorTools tools = Tools(gateway, Catalog(60), options);
+
+        Func<Task> call = () => tools.GetSessionIndicators(
+            "ES", "rth", "ema", Midnight(_monday), Midnight(_thursday), cancellationToken: CancellationToken.None);
+
+        (await call.Should().ThrowAsync<McpException>())
+            .WithMessage("That window with its look-back needs * buckets*Ask for a shorter window or a shorter period.*");
+        gateway.BarRequests.Should().Be(0);
+    }
+
+    [Fact]
     public async Task GetSessionIndicatorAt_BeforeAnySessionWasRead_CannotMeasure()
     {
         PassthroughSessionIndicatorTools tools = Tools(Gateway(), Catalog());
@@ -214,22 +293,30 @@ public sealed class PassthroughSessionIndicatorToolsTests
         new(Options.Create(new IndicatorOptions { AtrPeriod = 3, RsiPeriod = 3, EmaPeriod = emaPeriod }),
             BarSessionCalendar.Parse("16:00", []));
 
-    private PassthroughSessionIndicatorTools Tools(IMarketDataGateway gateway, IndicatorCatalog catalog) =>
-        new(new InstrumentResolver(new InstrumentRegistry(_options), new StoreAvailabilityHolder()),
+    private PassthroughSessionIndicatorTools Tools(
+        IMarketDataGateway gateway,
+        IndicatorCatalog catalog,
+        IOptions<MarketDataOptions>? options = null,
+        BarSessionCalendar? calendar = null)
+    {
+        options ??= _options;
+        calendar ??= _calendar;
+        return new(new InstrumentResolver(new InstrumentRegistry(options), new StoreAvailabilityHolder()),
             new PassthroughSessionBarReader(
                 BarCacheService.Passthrough(
                     gateway,
-                    _calendar,
-                    new InstrumentRegistry(_options),
+                    calendar,
+                    new InstrumentRegistry(options),
                     new ContractDirectory(_clock),
                     _clock,
                     NullLogger<BarCacheService>.Instance,
                     _telemetry),
-                _calendar,
+                calendar,
                 _clock),
             catalog,
-            new SessionCatalog(_options, _calendar),
-            _calendar,
+            new SessionCatalog(options, calendar),
+            calendar,
             gateway,
-            new ToolGuards(_options));
+            new ToolGuards(options));
+    }
 }

@@ -41,7 +41,8 @@ In passthrough:
 - **Store-only tools are hidden.** The tool list is explicit: `list_instruments`, `search_contracts`,
   `get_market_session`, `list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`,
   `get_latest_bars`, `get_indicators`, `get_indicator_at`, and since gh#1056 `get_key_levels`,
-  `get_market_snapshot`, `get_session_bars` and `get_latest_session_bars`. The passthrough market-data tools
+  `get_market_snapshot`, `get_session_bars`, `get_latest_session_bars`, `get_session_indicators` and
+  `get_session_indicator_at`. The passthrough market-data tools
   are their own types with the same names, parameters and payloads, and descriptions that say no store is kept.
 - **Store-only switches are refused at startup.** `Trading__Enabled`, `Store__Required`,
   `MarketData__RecordTape`, `MarketData__RecordLatestQuotes`, `MarketData__GetQuoteEnabled`,
@@ -81,8 +82,9 @@ Persistent mode is unchanged: same container, same tool list, same descriptions.
 
 ## Follow-ups
 
-gh#1056 moved `get_key_levels`, `get_market_snapshot`, `get_session_bars` and `get_latest_session_bars` into
-passthrough, each reading the venue on every call and keeping nothing:
+gh#1056 moved `get_key_levels`, `get_market_snapshot`, `get_session_bars`, `get_latest_session_bars`,
+`get_session_indicators` and `get_session_indicator_at` into passthrough, each reading the venue on every call
+and keeping nothing:
 
 - **`get_key_levels`** reads the last `lookbackBars` closed bars and runs the persistent tool's own detection,
   ATR scale and confluence over them. The volume methods read the recorded tape, which passthrough does not
@@ -94,5 +96,9 @@ passthrough, each reading the venue on every call and keeping nothing:
 - **`get_session_bars` and `get_latest_session_bars`** run one covering base read per call and the same
   `SessionBarAggregator`, so a session is still whole or absent with a reason. A session older than the
   vendor's history reaches is `Incomplete`. A call that asks only about sessions still open reaches nothing.
-
-The session indicator tools are still hidden in passthrough.
+- **The session indicator tools** derive the window's sessions plus a look-back of `max(20, 3 × WarmupBars)`
+  **sessions** before it, then compute per contract run and round as the bar indicators do.
+  `get_session_indicator_at` reads the last closed session by the moment plus the same look-back. The look-back
+  is not the bar indicators' floor of 200, on the operator's answer on gh#1056: 200 sessions is about ten
+  months of base bars on every call, most of which the vendor no longer holds at a 30-minute base. A period
+  whose warm-up reaches past the vendor's history cannot measure.

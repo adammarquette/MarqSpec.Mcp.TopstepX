@@ -171,12 +171,12 @@ public sealed class KeyLevelTools(
         // Before the read, not after it. Every check below is a fact about the REQUEST, and a store with no
         // bars returns early -- so validating after the read is how an Unknown source arriving from
         // configuration would be answered with an empty level set instead of a refusal.
-        KeyLevelOptions detection = ResolveDetection(pivotSource, pivotLookback, pivotRightLookback)
+        KeyLevelOptions detection = ResolveDetection(_detection, pivotSource, pivotLookback, pivotRightLookback)
             with
         {
             ResolutionMinutes = resolutionMinutes,
         };
-        IReadOnlyList<ILevelMethod> requested = ResolveMethods(methods);
+        IReadOnlyList<ILevelMethod> requested = ResolveMethods(_levelMethods, methods);
 
         List<Bar> bars = await _database.Bars
             .Where(b => b.Venue == _venue
@@ -190,36 +190,15 @@ public sealed class KeyLevelTools(
 
         if (bars.Count == 0)
         {
-            return AssembleLevelSet(
-                [],
-                new ToolPayloads.ContractCoverage(ToolPayloads.ContractSpan.Unknown, []),
-                0,
-                detection,
-                requested,
-                overhang: false,
-                scale: []);
+            return Empty(_detection, detection, requested);
         }
 
         // Reversed FIRST, then described. Coverage over a descending series would give every segment a
         // FirstBucket later than its LastBucket -- harmless while nothing reads it, and a shape not worth
         // leaving available to the next edit.
         bars.Reverse();
-        ToolPayloads.ContractCoverage coverage = ToolPayloads.ToCoverage(bars);
-
-        // Only the contract in front. A zone detected across a roll is built partly from a quarter that no
-        // longer trades, and it lands at a price the current contract has never been near -- which reads
-        // exactly like a level price is about to touch. The lookback is reported alongside, because silently
-        // halving the history behind a level changes how much weight it deserves (ADR-0011).
-        IReadOnlyList<Bar> detectable = ContractRollDetector.Newest(bars);
-
-        // Levels are scaled and scored in ATR, so they are computed from the same bars rather than read from
-        // the store: an ATR row is keyed to the configured period, and detection needs it aligned one-to-one
-        // with exactly these bars.
-        IIndicator atr = _catalog.Resolve("atr");
-        IReadOnlyList<decimal?> scale = atr.Compute(detectable);
-
-        bool overhang = SessionBucketGuard.OverhangsClose(
-            resolutionMinutes, _levelMethods.Calendar, detectable);
+        (ToolPayloads.ContractCoverage coverage, IReadOnlyList<Bar> detectable, IReadOnlyList<decimal?> scale,
+            bool overhang) = Prepare(bars, resolutionMinutes, _catalog, _levelMethods);
 
         VolumeProfile? profile = null;
         string? volumeAbsent = null;
@@ -263,13 +242,79 @@ public sealed class KeyLevelTools(
 
         using VolumeProfileScope? bind = profile is { } bound ? new VolumeProfileScope(bound) : null;
         return AssembleLevelSet(
-            detectable, coverage, detectable.Count, detection, requested, overhang, scale, volumeAbsent);
+            _detection, detectable, coverage, detectable.Count, detection, requested, overhang, scale, volumeAbsent);
+    }
+
+    /// <summary>The level set for a read that found no bars at all: every requested method absent, "no data".</summary>
+    /// <param name="configured">The operator's detection defaults, for the method weights.</param>
+    /// <param name="detection">The detection the call would have run under.</param>
+    /// <param name="requested">The requested methods.</param>
+    /// <returns>The empty level set.</returns>
+    internal static ToolPayloads.LevelSet Empty(
+        KeyLevelDetectionOptions configured,
+        KeyLevelOptions detection,
+        IReadOnlyList<ILevelMethod> requested) =>
+        AssembleLevelSet(
+            configured,
+            [],
+            new ToolPayloads.ContractCoverage(ToolPayloads.ContractSpan.Unknown, []),
+            0,
+            detection,
+            requested,
+            overhang: false,
+            scale: []);
+
+    /// <summary>
+    /// What detection runs over, from an ascending series: its coverage, the contract in front, the ATR scale
+    /// and whether a bucket overhangs a session close.
+    /// </summary>
+    /// <param name="ascending">The bars, ascending, at least one.</param>
+    /// <param name="resolutionMinutes">The bar size in minutes.</param>
+    /// <param name="catalog">The indicator catalogue, for <c>atr</c>.</param>
+    /// <param name="levelMethods">The level-method vocabulary, for its session calendar.</param>
+    /// <returns>The four facts detection needs.</returns>
+    /// <remarks>
+    /// Shared with <see cref="PassthroughKeyLevelTools"/> (gh#1056), so both modes detect over the same bars the
+    /// same way and differ only in where the bars came from.
+    /// </remarks>
+    internal static (
+        ToolPayloads.ContractCoverage Coverage,
+        IReadOnlyList<Bar> Detectable,
+        IReadOnlyList<decimal?> Scale,
+        bool Overhang) Prepare(
+        IReadOnlyList<Bar> ascending,
+        int resolutionMinutes,
+        IndicatorCatalog catalog,
+        LevelMethodCatalog levelMethods)
+    {
+        ArgumentNullException.ThrowIfNull(ascending);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(levelMethods);
+
+        ToolPayloads.ContractCoverage coverage = ToolPayloads.ToCoverage(ascending);
+
+        // Only the contract in front. A zone detected across a roll is built partly from a quarter that no
+        // longer trades, and it lands at a price the current contract has never been near -- which reads
+        // exactly like a level price is about to touch. The lookback is reported alongside, because silently
+        // halving the history behind a level changes how much weight it deserves (ADR-0011).
+        IReadOnlyList<Bar> detectable = ContractRollDetector.Newest([.. ascending]);
+
+        // Levels are scaled and scored in ATR, so they are computed from the same bars rather than read from
+        // the store: an ATR row is keyed to the configured period, and detection needs it aligned one-to-one
+        // with exactly these bars.
+        IIndicator atr = catalog.Resolve("atr");
+        IReadOnlyList<decimal?> scale = atr.Compute(detectable);
+
+        bool overhang = SessionBucketGuard.OverhangsClose(resolutionMinutes, levelMethods.Calendar, detectable);
+
+        return (coverage, detectable, scale, overhang);
     }
 
     /// <summary>
     /// Runs the requested methods, scores their agreement, and builds the payload.
     /// </summary>
-    private ToolPayloads.LevelSet AssembleLevelSet(
+    internal static ToolPayloads.LevelSet AssembleLevelSet(
+        KeyLevelDetectionOptions configured,
         IReadOnlyList<Bar> detectable,
         ToolPayloads.ContractCoverage coverage,
         int detectedOverBars,
@@ -286,7 +331,7 @@ public sealed class KeyLevelTools(
 
         foreach (ILevelMethod method in requested)
         {
-            decimal weight = _detection.WeightOf(method.Name);
+            decimal weight = configured.WeightOf(method.Name);
             bool anchored = method.Name == "session" || method.Family == PivotLevels.FamilyName;
 
             // The three ways a method contributes zero zones without running: no bars at all, the
@@ -354,7 +399,7 @@ public sealed class KeyLevelTools(
         });
 
         ConfluenceResult scored = ConfluenceScoring.Score(
-            inputs, _detection.Weights, detection.ZoneAtrMultiple);
+            inputs, configured.Weights, detection.ZoneAtrMultiple);
 
         return new ToolPayloads.LevelSet(
             combined,
@@ -375,7 +420,7 @@ public sealed class KeyLevelTools(
     /// Resolves the requested method names, defaulting to <see cref="DefaultLevelMethodName"/>.
     /// </summary>
     /// <exception cref="McpException">A name is not in the vocabulary.</exception>
-    private IReadOnlyList<ILevelMethod> ResolveMethods(string? methods)
+    internal static IReadOnlyList<ILevelMethod> ResolveMethods(LevelMethodCatalog levelMethods, string? methods)
     {
         IEnumerable<string> names = string.IsNullOrWhiteSpace(methods)
             ? [DefaultLevelMethodName]
@@ -387,16 +432,17 @@ public sealed class KeyLevelTools(
         foreach (string name in names)
         {
             resolved.Add(ExceptionTranslation.Try(
-                () => _levelMethods.Resolve(name),
+                () => levelMethods.Resolve(name),
                 static ex => ex is KeyNotFoundException));
         }
 
-        return resolved.Count == 0 ? [_levelMethods.Resolve(DefaultLevelMethodName)] : resolved;
+        return resolved.Count == 0 ? [levelMethods.Resolve(DefaultLevelMethodName)] : resolved;
     }
 
     /// <summary>
     /// Merges what the caller asked for over what the operator configured, and refuses what neither can mean.
     /// </summary>
+    /// <param name="configured">The operator's detection defaults.</param>
     /// <param name="pivotSource">The requested source name, or null to take the configured one.</param>
     /// <param name="pivotLookback">The requested left lookback, or null to take the configured one.</param>
     /// <param name="pivotRightLookback">The requested right lookback, or null to take the configured one.</param>
@@ -436,9 +482,11 @@ public sealed class KeyLevelTools(
     /// only the first and only when the caller had asked for exactly what was stored.
     /// </para>
     /// </remarks>
-    private KeyLevelOptions ResolveDetection(string? pivotSource, int? pivotLookback, int? pivotRightLookback)
+    internal static KeyLevelOptions ResolveDetection(
+        KeyLevelDetectionOptions configured, string? pivotSource, int? pivotLookback, int? pivotRightLookback)
     {
-        KeyLevelOptions defaults = _detection.Defaults();
+        ArgumentNullException.ThrowIfNull(configured);
+        KeyLevelOptions defaults = configured.Defaults();
 
         PivotSource source;
         if (pivotSource is null)
@@ -447,11 +495,11 @@ public sealed class KeyLevelTools(
             // KeyLevelDetectionOptions.Defaults), so the offending value quoted here is read back from the
             // configuration options directly rather than from the collapsed result -- otherwise a comma
             // list or a typo would all be echoed back as the single word "Unknown".
-            string configured = _detection.Source is null ? "null" : "'" + _detection.Source + "'";
+            string named = configured.Source is null ? "null" : "'" + configured.Source + "'";
             source = PivotSources.IsServable(defaults.Source)
                 ? defaults.Source
                 : throw new McpException(
-                    "This server's configured pivot source, " + configured
+                    "This server's configured pivot source, " + named
                     + ", is not one it can detect through. Known sources: " + PivotSources.KnownNames
                     + ". Set " + KeyLevelDetectionOptions.SectionName + "__Source to one of them, or name a "
                     + "source on the call.");
@@ -491,7 +539,7 @@ public sealed class KeyLevelTools(
     /// <returns>The reported detection.</returns>
     /// <remarks>
     /// Projected from the same record detection was handed, never rebuilt from configuration. Read back from
-    /// <see cref="_detection"/> instead, this would report the operator's defaults on a call that overrode
+    /// configuration instead, this would report the operator's defaults on a call that overrode
     /// them — a payload describing a detection that did not happen, which is worse than reporting nothing.
     /// </remarks>
     private static ToolPayloads.LevelDetection Reported(KeyLevelOptions options) =>

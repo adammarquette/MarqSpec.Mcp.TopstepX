@@ -26,6 +26,9 @@ public sealed class PassthroughModeTests
         "list_accounts", "get_positions", "get_orders", "get_trades",
         "get_bars", "get_latest_bars",
         "get_indicators", "get_indicator_at",
+        "get_key_levels", "get_market_snapshot",
+        "get_session_bars", "get_latest_session_bars",
+        "get_session_indicators", "get_session_indicator_at",
     ];
 
     private static readonly Dictionary<string, string?> _passthrough = new()
@@ -73,6 +76,10 @@ public sealed class PassthroughModeTests
         scope.ServiceProvider.GetRequiredService<BarCacheService>().IsPassthrough.Should().BeTrue();
         scope.ServiceProvider.GetRequiredService<PassthroughBarTools>().Should().NotBeNull();
         scope.ServiceProvider.GetRequiredService<PassthroughIndicatorTools>().Should().NotBeNull();
+        scope.ServiceProvider.GetRequiredService<PassthroughKeyLevelTools>().Should().NotBeNull();
+        scope.ServiceProvider.GetRequiredService<PassthroughSnapshotTools>().Should().NotBeNull();
+        scope.ServiceProvider.GetRequiredService<PassthroughSessionBarTools>().Should().NotBeNull();
+        scope.ServiceProvider.GetRequiredService<PassthroughSessionIndicatorTools>().Should().NotBeNull();
         scope.ServiceProvider.GetRequiredService<ReferenceTools>().Should().NotBeNull();
         scope.ServiceProvider.GetRequiredService<AccountTools>().Should().NotBeNull();
     }
@@ -96,6 +103,11 @@ public sealed class PassthroughModeTests
             typeof(BarTools),
             typeof(IndicatorTools),
             typeof(RecorderHealthTools),
+            typeof(KeyLevelTools),
+            typeof(SnapshotTools),
+            typeof(SessionBarService),
+            typeof(SessionBarTools),
+            typeof(SessionIndicatorTools),
         ];
 
         services.Where(d => storeBacked.Contains(d.ServiceType) || storeBacked.Contains(d.ImplementationType))
@@ -129,6 +141,12 @@ public sealed class PassthroughModeTests
 
         described["get_bars"].Should().Contain("keeps no store").And.NotContain("Served from a local cache");
         described["get_indicators"].Should().Contain("keeps no store").And.NotContain("VENDOR IS NEVER CALLED");
+        described["get_key_levels"].Should().Contain("keeps no store");
+        described["get_market_snapshot"].Should().Contain("keeps no store");
+        described["get_session_bars"].Should().Contain("keeps no store").And.NotContain("cached finer bars");
+        described["get_latest_session_bars"].Should().Contain("keeps no store").And.NotContain("cached finer bars");
+        described["get_session_indicators"].Should().Contain("keeps no store").And.NotContain("VENDOR IS NEVER CALLED");
+        described["get_session_indicator_at"].Should().Contain("keeps no store").And.NotContain("no vendor call");
     }
 
     [Fact]

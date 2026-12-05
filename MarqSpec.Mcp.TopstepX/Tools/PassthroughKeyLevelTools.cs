@@ -174,7 +174,7 @@ public sealed class PassthroughKeyLevelTools(
 
         if (tail.Count == 0)
         {
-            return KeyLevelTools.Empty(_detection, options, requested);
+            return KeyLevelTools.Empty(_detection, options, requested, NoTapeReason);
         }
 
         (ToolPayloads.ContractCoverage coverage, IReadOnlyList<Bar> detectable, IReadOnlyList<decimal?> scale,

@@ -238,8 +238,9 @@ requirement still holds. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing
 
 ## R-2 — Pre-computed indicators
 
-**Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough`, R-2.1 does not apply: indicators are
-computed in memory on each read from the bars that read fetched, and nothing is stored. See
+**Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough`, R-2.1 and R-2.13 do not apply:
+indicators are computed in memory on each read from the bars that read fetched, seeded from a look-back that
+moves with the window start rather than a replay of a whole stored series, and nothing is stored. See
 [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-2.1** Indicator values are computed **when bars are written, and on the first read that finds the

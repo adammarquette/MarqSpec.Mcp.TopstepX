@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Store__Mode=Passthrough`: a thin client that stores nothing** (gh#1053,
   [ADR-0029](documentation/adr/0029-passthrough-mode-stores-nothing.md)). No database, no migration, no
   recorder. `get_bars`, `get_latest_bars`, `get_indicators` and `get_indicator_at` read the venue on every
-  call, and indicators are computed in memory per call. Only the eleven tools that need no store are listed;
+  call, and indicators are computed in memory per call. Only the seventeen tools that need no store are listed;
   the rest are hidden. Trading, the recorder, quotes, warmup, tape export, backfill and `Store__Required` are
   refused at startup beside it, and the store verbs exit 1. The default, `Persistent`, is unchanged.
 - **Key levels, the market snapshot and the session tools in passthrough** (gh#1056). `get_key_levels`,
@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test that pins that behaviour now pins 2.4.
 - **Microsoft.Extensions.\* 10.0.15** (from 10.0.11), all ten central pins together (gh#1041). EF Core
   10.0.15 needs `Microsoft.Extensions.Options` 10.0.15 or later, so the 10.0.11 pins failed its restore with
-  NU1109.
+  NU1109. A Dependabot bump (gh#1050) moved two of them and the two testing packages to 11.0; they are back on
+  10.0.15 and 10.11.0, and Dependabot now skips major versions of `Microsoft.Extensions.*`.
 
 ## [0.7.5] - 2026-11-06
 

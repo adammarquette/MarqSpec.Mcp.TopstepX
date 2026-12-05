@@ -135,18 +135,7 @@ public static class Program
         // (gh#843). /health is unchanged either way.
         try
         {
-            // Passthrough never opens a connection: no migration, no probe, and the holders keep their
-            // defaults. Nothing that reads them is registered there (gh#1053).
-            if (!passthrough)
-            {
-                StoreAvailability store = await MigrateAsync(app).ConfigureAwait(false);
-                app.Services.GetRequiredService<StoreAvailabilityHolder>().Set(store);
-
-                // Probed once, after the store is known, because availability means a key AND somewhere to
-                // put the vector. Doing it lazily would put a database round trip inside a tool call.
-                app.Services.GetRequiredService<EmbeddingAvailabilityHolder>()
-                    .Set(await ProbeEmbeddingsAsync(app, store).ConfigureAwait(false));
-            }
+            await PrepareStoreAsync(app).ConfigureAwait(false);
 
             if (mcp.Transport == McpTransport.Http)
             {
@@ -169,6 +158,35 @@ public static class Program
             await app.DisposeAsync().ConfigureAwait(false);
             return StoreRequiredException.ExitCode;
         }
+    }
+
+    /// <summary>
+    /// Migrates the store and probes embeddings, publishing both into their holders, unless
+    /// <c>Store__Mode</c> is <c>Passthrough</c>.
+    /// </summary>
+    /// <remarks>
+    /// Passthrough never opens a connection: no migration, no probe, and the holders keep their defaults.
+    /// Nothing that reads them is registered there (gh#1053). Its own method so a test can prove the skip:
+    /// the passthrough container has no <c>DbContext</c>, so a migration that ran would throw.
+    /// </remarks>
+    /// <param name="app">The built application.</param>
+    /// <returns>A task that completes when the store is ready or skipped.</returns>
+    internal static async Task PrepareStoreAsync(WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        if (StoreOptions.ReadMode(app.Configuration) == StoreMode.Passthrough)
+        {
+            return;
+        }
+
+        StoreAvailability store = await MigrateAsync(app).ConfigureAwait(false);
+        app.Services.GetRequiredService<StoreAvailabilityHolder>().Set(store);
+
+        // Probed once, after the store is known, because availability means a key AND somewhere to put the
+        // vector. Doing it lazily would put a database round trip inside a tool call.
+        app.Services.GetRequiredService<EmbeddingAvailabilityHolder>()
+            .Set(await ProbeEmbeddingsAsync(app, store).ConfigureAwait(false));
     }
 
     /// <summary>Builds the HTTP transport's request pipeline, in the one order that is correct.</summary>

@@ -19,6 +19,10 @@ cited anywhere in the tree against this file and fails CI on one that does not, 
 
 The server serves OHLCV bars for a futures instrument at a requested resolution and time window.
 
+**Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough` there is no store, so R-1.1, R-1.3 and
+R-1.7 do not apply: every read asks the vendor through the same pacer and nothing is kept. Every other R-1
+requirement still holds. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+
 - **R-1.1** Bars are served from a local store. The vendor is called **only** for buckets the store does not
   hold.
 - **R-1.2** "Does not hold" is decided against the **session calendar**, not against a dense clock grid: a
@@ -233,6 +237,10 @@ The server serves OHLCV bars for a futures instrument at a requested resolution 
   over session opens.
 
 ## R-2 — Pre-computed indicators
+
+**Passthrough carve-out (gh#1053).** With `Store__Mode=Passthrough`, R-2.1 does not apply: indicators are
+computed in memory on each read from the bars that read fetched, and nothing is stored. See
+[ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-2.1** Indicator values are computed **when bars are written, and on the first read that finds the
   catalogue has outrun the store** — a `(Indicator, Period)` pair the catalogue computes, the stored bars

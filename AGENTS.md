@@ -19,7 +19,9 @@ start**. Review, CI/CD and board dispatch follow this file and [`CONTRIBUTING.md
 ## What this repo is
 
 An **application**, not a package: an MCP server that answers questions about futures markets from a local
-cache, reaching the vendor only for data it does not already hold.
+cache, reaching the vendor only for data it does not already hold. The exception is `Store__Mode=Passthrough`,
+which keeps no store and asks the vendor on every read
+([ADR-0029](documentation/adr/0029-passthrough-mode-stores-nothing.md)).
 
 Solution `MarqSpec.Mcp.TopstepX.slnx`, seven projects on `net10.0`:
 

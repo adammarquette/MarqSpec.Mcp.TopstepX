@@ -101,9 +101,15 @@ public sealed class PassthroughIndicatorTools(
         // Refused before the venue is asked, so a mistyped name costs no history request.
         IIndicator resolved = ResolveIndicator(indicator, period);
 
-        BarRange read = new(
-            ToolGuards.LookbackWindow(window.Start, resolutionMinutes, LookbackBars(resolved)).Start,
-            window.End);
+        // Measured again once the look-back is added: a window just inside the detection cap is past it with
+        // the look-back in front, and the detector would fault one layer down as a raw exception (gh#96).
+        BarRange read = ToolGuards.ValidateBucketSpan(
+            new BarRange(
+                ToolGuards.LookbackWindow(window.Start, resolutionMinutes, LookbackBars(resolved)).Start,
+                window.End),
+            resolutionMinutes,
+            "That window plus the indicator's look-back",
+            "Narrow the window, or use a coarser resolution.");
 
         BarReadResult result = await ReadAsync(instrument, resolutionMinutes, read, cancellationToken)
             .ConfigureAwait(false);

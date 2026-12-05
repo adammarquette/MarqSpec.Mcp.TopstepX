@@ -1180,7 +1180,7 @@ gh#1056 added four more types. `PassthroughKeyLevelTools` reads the last `lookba
 `KeyLevelTools`' own `Prepare` and `AssembleLevelSet`, so detection, the ATR scale and confluence are the
 persistent code; the volume methods get `no tape in passthrough` as their absent reason, because there is no
 tape. `PassthroughSnapshotTools` makes one read per resolution, sized by `PassthroughSnapshotTools.ReadBars`
-(the bars shown, 200 for the levels, and every primary indicator's look-back), and hands that one list to the
+(the bars shown, `max(barCount, 200)` for the levels, and every primary indicator's look-back), and hands that one list to the
 indicator computation and to `PassthroughKeyLevelTools.Detect`. `PassthroughSessionBarTools` runs
 `PassthroughSessionBarReader`: the clock splits closed sessions from open ones, one base read covers the closed
 ones, and `SessionBarAggregator` decides whole or absent exactly as `SessionBarService` does, without the

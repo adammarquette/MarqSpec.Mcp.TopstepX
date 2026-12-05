@@ -264,16 +264,21 @@ refusing. The market-data tools keep their names, parameters and payloads, with 
   persistent server's. That is accepted: a client that needs exact values reads the bars with `get_bars` and
   computes the indicator itself.
 - **`get_key_levels` detects over the last `lookbackBars` closed bars read for the call.** The volume methods
-  are accepted and always absent, with the reason `no tape in passthrough`: no tape is recorded.
+  are accepted and always absent, with the reason `no tape in passthrough`: no tape is recorded. That holds when
+  the read finds no bars too; the other methods then say `no data`.
 - **`get_market_snapshot` makes one read per resolution.** It reaches back far enough for the bars shown, the
-  200 bars the levels use and every indicator's look-back, and computes all three from that read. A default
+  `max(barCount, 200)` bars the levels use and every indicator's look-back, and computes all three from that read. A default
   call (5 and 60 minutes) costs about two to four history requests.
 - **Session bars are derived from base bars read for the call.** A session is still whole or absent with a
   reason, and one older than the vendor's history is `Incomplete`. A call about sessions that have not closed
   makes no request.
 - **Session indicators are computed per call** over the window's sessions plus `max(20, 3 × WarmupBars)`
   sessions before it. A 14-period RSI reads 45 sessions. A period whose warm-up reaches past the vendor's
-  history cannot measure. Unlike persistent mode, no earlier `get_session_bars` call is needed.
+  history cannot measure. Unlike persistent mode, no earlier `get_session_bars` call is needed. Two looks-back
+  are refused before the venue is asked, naming a shorter period: one that runs out of sessions in the calendar
+  days the server walks back over (a holiday-dense calendar), and one whose base buckets pass the 250,000-bucket
+  detection cap. At the shipped 30-minute base the cap needs a look-back of about 1,300 sessions; at a one-minute
+  base a 60-period EMA (180 sessions) reaches it.
 
 ## Reference and session
 

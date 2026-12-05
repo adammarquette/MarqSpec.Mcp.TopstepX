@@ -480,7 +480,8 @@ R-3 requirement still holds over bars read for the call. See
 **Passthrough carve-out (gh#1056).** With `Store__Mode=Passthrough`, R-5.12's "read stored series only" does not
 apply: session indicators are computed on each call from session bars derived for the window plus a look-back of
 `max(20, 3 × WarmupBars)` sessions, and nothing is stored. A period whose warm-up reaches past the vendor's
-history cannot measure. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
+history cannot measure; a look-back that runs out of calendar or passes the base-bucket cap is refused, naming a
+shorter period. See [ADR-0029](adr/0029-passthrough-mode-stores-nothing.md).
 
 - **R-5.1** Tools are exposed over MCP on **both** stdio and streamable HTTP, from one host and one
   registration ([ADR-0007](adr/0007-dual-transport.md)).

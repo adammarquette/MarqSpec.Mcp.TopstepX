@@ -90,8 +90,8 @@ and keeping nothing:
   ATR scale and confluence over them. The volume methods read the recorded tape, which passthrough does not
   keep, so `volume-poc`, `volume-vah`, `volume-val` and `volume-traded` are accepted and always come back
   absent with the reason `no tape in passthrough`.
-- **`get_market_snapshot`** makes one read per resolution, far enough back for the bars shown, the 200 bars the
-  levels detect over and every primary indicator's `max(200, 3 × WarmupBars)` look-back. The bars, the
+- **`get_market_snapshot`** makes one read per resolution, far enough back for the bars shown, the `max(barCount, 200)`
+  bars the levels detect over and every primary indicator's `max(200, 3 × WarmupBars)` look-back. The bars, the
   indicator readings and the levels all come from that one read.
 - **`get_session_bars` and `get_latest_session_bars`** run one covering base read per call and the same
   `SessionBarAggregator`, so a session is still whole or absent with a reason. A session older than the
@@ -101,4 +101,6 @@ and keeping nothing:
   `get_session_indicator_at` reads the last closed session by the moment plus the same look-back. The look-back
   is not the bar indicators' floor of 200, on the operator's answer on gh#1056: 200 sessions is about ten
   months of base bars on every call, most of which the vendor no longer holds at a 30-minute base. A period
-  whose warm-up reaches past the vendor's history cannot measure.
+  whose warm-up reaches past the vendor's history cannot measure. Two looks-back are refused before the venue
+  is asked, naming a shorter period: one that runs out of sessions in the calendar days the walk covers, and
+  one whose base buckets pass the 250,000-bucket detection cap, which a fine base resolution can reach.

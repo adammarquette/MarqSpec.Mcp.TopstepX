@@ -168,6 +168,14 @@ public sealed class TelemetryCompositionTests
         // process-global, so any suite in another xUnit collection that serves a request or makes one exports
         // ITS spans into this collection too, from its own thread (gh#591). Nothing writes the metric list but
         // the ForceFlush below, on this thread — the in-memory metric reader has no timer of its own.
+        //
+        // THE SINGLETON RESOLVES BEFORE THE METER PROVIDER (gh#1070). AddMeter matches by NAME, so this provider
+        // also listens to every other suite's HostTelemetry, and those suites run in parallel. Each one they
+        // create and dispose while this provider is up takes fresh metric streams, and a reader's stream budget
+        // (1,000) never refills. Churn enough of them before the singleton's instruments publish and
+        // `mcp.cache.reads` is never given a stream. Built first, the singleton's instruments are there when the
+        // listener starts and take their streams then; later same-name instruments share those streams. The
+        // order does not weaken the claim: delete AddMeter and this meter is still never listened to.
         ExportedSpans spans = new();
         List<Metric> metrics = [];
 
@@ -181,15 +189,25 @@ public sealed class TelemetryCompositionTests
                     meterProvider => meterProvider.AddInMemoryExporter(metrics));
             });
 
+        // THE SINGLETON THE HOST REGISTERED, not one this test built. A fresh HostTelemetry would carry its
+        // own Meter, and AddMeter matches by NAME -- so the assertion would pass over a composition root
+        // that never registered the singleton at all.
+        HostTelemetry telemetry = provider.GetRequiredService<HostTelemetry>();
+
         // Resolving them is what starts the listeners. The container owns both; disposing either here would
         // shut the pipeline down before the measurement that is the point of the test.
         _ = provider.GetRequiredService<TracerProvider>();
         MeterProvider meters = provider.GetRequiredService<MeterProvider>();
 
-        // THE SINGLETON THE HOST REGISTERED, not one this test built. A fresh HostTelemetry would carry its
-        // own Meter, and AddMeter matches by NAME -- so the assertion would pass over a composition root
-        // that never registered the singleton at all.
-        HostTelemetry telemetry = provider.GetRequiredService<HostTelemetry>();
+        // What the parallel suites do to this provider, done here on purpose so the race is not left to the
+        // runner's timing: same-name meters created, recorded on and disposed. With the singleton resolved after
+        // the provider instead, these 60 starve it every run. They record on a DIFFERENT instrument: a foreign
+        // `mcp.cache.reads` measurement would satisfy the name-only assertion below and hide that failure.
+        for (int churn = 0; churn < 60; churn++)
+        {
+            using HostTelemetry otherSuite = new();
+            otherSuite.RecorderHealthRead("ok");
+        }
 
         telemetry.CacheRead(CacheSeries.Bars, "ES", 5, CacheOutcome.Hit);
 

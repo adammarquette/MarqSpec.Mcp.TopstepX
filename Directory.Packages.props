@@ -48,7 +48,7 @@
       server could consume at all; the 1.0.x line predated the integer-enum serialization, Retry-After
       handling, and the startTimestamp rename that Order/Trade search silently requires (gh#13).
     -->
-    <PackageVersion Include="MarqSpec.Client.ProjectX" Version="3.0.0" />
+    <PackageVersion Include="MarqSpec.Client.ProjectX" Version="3.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Persistence">

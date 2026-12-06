@@ -672,11 +672,16 @@ public sealed class LatestQuoteWriterTests
             .Where(measurement => measurement.Tags.Values.Contains(value))
             .Sum(measurement => measurement.Value);
 
+    // A POLL BUDGET, NOT A DEADLINE (gh#1070). A passing wait returns as soon as its condition holds, so the
+    // budget only bounds a failure. At five seconds it failed a passing fact early in a full CI run with coverage
+    // on; fifteen matches the budget TradeTapeRecorderTests already uses for the same kind of wait.
+    private static readonly TimeSpan _pollBudget = TimeSpan.FromSeconds(15);
+
     private static async Task WaitUntil(
         Func<bool> condition,
         [CallerArgumentExpression(nameof(condition))] string? conditionExpression = null)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(_pollBudget);
         try
         {
             while (!condition())

@@ -4599,11 +4599,38 @@ public sealed class TradeTapeRecorderTests
     /// Captures <see cref="LogLevel.Error"/> so a swallowed re-subscribe failure is visible, and
     /// <see cref="LogLevel.Warning"/> so a suppressed print is a signal a test can wait on.
     /// </summary>
+    /// <remarks>
+    /// <b>Each read is a snapshot taken under the lock</b> (gh#1070). The recorder logs from its own loop while a
+    /// test polls these lists from <c>WaitUntil</c>, so a live <see cref="List{T}"/> handed to the test threw
+    /// "Collection was modified" whenever a line landed mid-enumeration.
+    /// </remarks>
     private sealed class CollectingLogger : ILogger<TradeTapeRecorder>
     {
-        public List<(Exception? Exception, string Message)> Errors { get; } = [];
+        private readonly Lock _gate = new();
+        private readonly List<(Exception? Exception, string Message)> _errors = [];
+        private readonly List<string> _warnings = [];
 
-        public List<string> Warnings { get; } = [];
+        public List<(Exception? Exception, string Message)> Errors
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _errors];
+                }
+            }
+        }
+
+        public List<string> Warnings
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _warnings];
+                }
+            }
+        }
 
         public IDisposable BeginScope<TState>(TState state)
             where TState : notnull => NullScope.Instance;
@@ -4617,13 +4644,22 @@ public sealed class TradeTapeRecorderTests
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (logLevel == LogLevel.Error)
+            if (logLevel != LogLevel.Error && logLevel != LogLevel.Warning)
             {
-                Errors.Add((exception, formatter(state, exception)));
+                return;
             }
-            else if (logLevel == LogLevel.Warning)
+
+            string message = formatter(state, exception);
+            lock (_gate)
             {
-                Warnings.Add(formatter(state, exception));
+                if (logLevel == LogLevel.Error)
+                {
+                    _errors.Add((exception, message));
+                }
+                else
+                {
+                    _warnings.Add(message);
+                }
             }
         }
 

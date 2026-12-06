@@ -199,10 +199,12 @@ public sealed class TelemetryCompositionTests
         _ = provider.GetRequiredService<TracerProvider>();
         MeterProvider meters = provider.GetRequiredService<MeterProvider>();
 
-        // What the parallel suites do to this provider, done here on purpose so the race is not left to the
-        // runner's timing: same-name meters created, recorded on and disposed. With the singleton resolved after
-        // the provider instead, these 60 starve it every run. They record on a DIFFERENT instrument: a foreign
-        // `mcp.cache.reads` measurement would satisfy the name-only assertion below and hide that failure.
+        // What the parallel suites do to this provider, done here on purpose: same-name meters created, recorded
+        // on and disposed. Resolve the singleton AFTER these 60 and they starve it every run, so a later edit that
+        // resolves it late fails here. Resolved after the provider but before them, it still passes: the CI race
+        // was other suites' churn landing in that gap, which this test cannot schedule. They record on a DIFFERENT
+        // instrument: a foreign `mcp.cache.reads` measurement would satisfy the name-only assertion below and hide
+        // that failure.
         for (int churn = 0; churn < 60; churn++)
         {
             using HostTelemetry otherSuite = new();

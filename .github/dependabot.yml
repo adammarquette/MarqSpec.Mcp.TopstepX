@@ -32,6 +32,11 @@ updates:
       # LICENSE CAP: FluentAssertions v8+ is commercially licensed. Do not let a bot walk into that.
       - dependency-name: "FluentAssertions"
         versions: [">=8.0.0"]
+      # The app targets net10.0, so the Microsoft.Extensions.* family stays on the 10.x line and moves to a new
+      # major only on purpose, with the framework (gh#1041). An 11.0 bump split the ten central pins once
+      # (gh#1050).
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
 
   # The pinned Railway SDK + TypeScript the railway-template CI job compiles .railway/railway.ts against
   # (gh#758), and the root package.json that `railway config plan` loads the same SDK from. CI/deploy only;

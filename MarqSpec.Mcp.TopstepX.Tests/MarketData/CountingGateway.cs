@@ -107,6 +107,9 @@ public sealed class CountingGateway : IMarketDataGateway
     /// <summary>How many times bars have been requested.</summary>
     public int BarRequests { get; private set; }
 
+    /// <summary>The earliest window start any history request asked for, or null before the first.</summary>
+    public DateTimeOffset? EarliestRequestedStart { get; private set; }
+
     /// <summary>How many times contracts have been resolved.</summary>
     public int ContractRequests { get; private set; }
 
@@ -247,6 +250,9 @@ public sealed class CountingGateway : IMarketDataGateway
         CancellationToken cancellationToken)
     {
         BarRequests++;
+        EarliestRequestedStart = EarliestRequestedStart is { } earliest && earliest <= window.Start
+            ? earliest
+            : window.Start;
 
         if (!_byContract.TryGetValue(contractId, out Dictionary<DateTimeOffset, Bar>? available))
         {

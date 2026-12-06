@@ -247,6 +247,39 @@ page against either**, so check it against the code, never against another docum
   product and the honest answer is an empty `values[]`, not a number. The remedy is a continuous
   back-adjusted series, which this server does not build (gh#354).
 
+## Passthrough mode
+
+With `Store__Mode=Passthrough` ([ADR-0029](adr/0029-passthrough-mode-stores-nothing.md), gh#1053) the server
+keeps no store, and only the tools that need none are listed: `list_instruments`, `search_contracts`,
+`get_market_session`, `list_accounts`, `get_positions`, `get_orders`, `get_trades`, `get_bars`,
+`get_latest_bars`, `get_indicators`, `get_indicator_at`, `get_key_levels`, `get_market_snapshot`,
+`get_session_bars`, `get_latest_session_bars`, `get_session_indicators` and `get_session_indicator_at`
+(gh#1056). Every other tool on this page is hidden, not
+refusing. The market-data tools keep their names, parameters and payloads, with these differences:
+
+- **Every call reads the venue.** `fetchedBuckets` is always 0, and a second identical read costs the same
+  history requests as the first.
+- **Indicators are computed per call** from the window plus `max(200, 3 × WarmupBars)` bars before it, one
+  contract run at a time, rounded as the store rounds. A smoothed indicator's late decimals can differ from a
+  persistent server's. That is accepted: a client that needs exact values reads the bars with `get_bars` and
+  computes the indicator itself.
+- **`get_key_levels` detects over the last `lookbackBars` closed bars read for the call.** The volume methods
+  are accepted and always absent, with the reason `no tape in passthrough`: no tape is recorded. That holds when
+  the read finds no bars too; the other methods then say `no data`.
+- **`get_market_snapshot` makes one read per resolution.** It reaches back far enough for the bars shown, the
+  `max(barCount, 200)` bars the levels use and every indicator's look-back, and computes all three from that read. A default
+  call (5 and 60 minutes) costs about two to four history requests.
+- **Session bars are derived from base bars read for the call.** A session is still whole or absent with a
+  reason, and one older than the vendor's history is `Incomplete`. A call about sessions that have not closed
+  makes no request.
+- **Session indicators are computed per call** over the window's sessions plus `max(20, 3 × WarmupBars)`
+  sessions before it. A 14-period RSI reads 45 sessions. A period whose warm-up reaches past the vendor's
+  history cannot measure. Unlike persistent mode, no earlier `get_session_bars` call is needed. Two looks-back
+  are refused before the venue is asked, naming a shorter period: one that runs out of sessions in the calendar
+  days the server walks back over (a holiday-dense calendar), and one whose base buckets pass the 250,000-bucket
+  detection cap. At the shipped 30-minute base the cap needs a look-back of about 3,700 sessions; at a one-minute
+  base a 60-period EMA (180 sessions) reaches it.
+
 ## Reference and session
 
 ### `list_instruments`

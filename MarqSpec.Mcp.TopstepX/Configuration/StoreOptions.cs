@@ -58,4 +58,59 @@ public sealed class StoreOptions
     /// </para>
     /// </remarks>
     public bool Required { get; init; }
+
+    /// <summary>
+    /// Whether this process keeps a store at all. <see cref="StoreMode.Persistent"/>, the default, is the
+    /// cache-aside server every other document describes; <see cref="StoreMode.Passthrough"/> registers no
+    /// database and answers from the venue on every call (gh#1053, ADR-0029).
+    /// </summary>
+    /// <remarks>
+    /// Read once, at composition, from configuration rather than resolved from the container: it decides
+    /// which services and tools exist, and the container cannot be asked that before it is built.
+    /// </remarks>
+    public StoreMode Mode { get; init; } = StoreMode.Persistent;
+
+    /// <summary>Reads <see cref="Mode"/> straight from configuration, for the composition root.</summary>
+    /// <param name="configuration">The application configuration.</param>
+    /// <returns>The configured mode, <see cref="StoreMode.Persistent"/> when unset.</returns>
+    /// <exception cref="InvalidOperationException">The value names no mode.</exception>
+    /// <remarks>
+    /// <b>An unknown value is refused, not defaulted.</b> A typo that fell back to Persistent would quietly
+    /// open a database connection an operator believed was switched off, and one that fell back to
+    /// Passthrough would quietly hide every tool that reads the store.
+    /// </remarks>
+    public static StoreMode ReadMode(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        string? raw = configuration[SectionName + ConfigurationPath.KeyDelimiter + nameof(Mode)];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return StoreMode.Persistent;
+        }
+
+        if (Enum.TryParse(raw.Trim(), ignoreCase: true, out StoreMode mode)
+            && Enum.IsDefined(mode)
+            && !int.TryParse(raw.Trim(), out _))
+        {
+            return mode;
+        }
+
+        throw new InvalidOperationException(
+            SectionName + "__" + nameof(Mode) + " is '" + raw + "'. It must be "
+            + nameof(StoreMode.Persistent) + " (the default) or " + nameof(StoreMode.Passthrough) + ".");
+    }
+}
+
+/// <summary>Whether the server keeps a store (gh#1053).</summary>
+public enum StoreMode
+{
+    /// <summary>The cache-aside server: bars, indicators, tape and observations live in Postgres.</summary>
+    Persistent = 0,
+
+    /// <summary>
+    /// A thin client over the venue: no database, no migrations, nothing written. Tools that answer only from
+    /// stored or recorded data are not registered.
+    /// </summary>
+    Passthrough = 1,
 }

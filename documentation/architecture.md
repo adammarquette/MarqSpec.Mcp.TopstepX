@@ -1156,6 +1156,38 @@ cannot hide as `SingleContract` — or omitted when the tape cannot prove a flip
 is live only; a historical `asOfUtc` omits `gatewayContractId` and `agree` rather than
 dating today's pick. It does not fetch bars and does not write a roll row.
 
+## Passthrough mode — no store at all
+
+`Store__Mode=Passthrough` ([ADR-0029](adr/0029-passthrough-mode-stores-nothing.md), gh#1053) is a different
+container, not a degraded one. `Program.ConfigureServices` reads the mode once and registers either the store
+half (`AddStoreServices`) or the passthrough half (`AddPassthroughServices`). The passthrough half has no
+`TopstepXDbContext`, no projector, no recorder, no backfill and no tape export, and the MCP server publishes an
+explicit list of tool types instead of scanning the assembly. `Main` skips the migration and the
+embedding probe, and refuses the store verbs. `StoreModeValidator` refuses every store-only switch at start.
+
+`get_bars` and `get_latest_bars` run `BarCacheService.Passthrough`. It is the cache-aside read above with the
+store taken out: step 2 finds every bucket missing, the plan and the contract choice run unchanged, the pages
+go through the same history pacer, and the closed bars in the window are returned. Nothing is written, so
+there is no empty-range memo and `fetchedBuckets` is 0.
+
+`get_indicators` and `get_indicator_at` read the window plus `max(200, 3 × WarmupBars)` bars before it, run the
+projector's own per-contract computation and rounding in memory, and keep nothing. A smoothed indicator is
+seeded from the look-back's first bar instead of the store's, so its late decimals can differ from a
+persistent server's. That drift is accepted (gh#1053); a client that needs exact values reads `get_bars` and
+computes the indicator itself.
+
+gh#1056 added four more types. `PassthroughKeyLevelTools` reads the last `lookbackBars` closed bars and calls
+`KeyLevelTools`' own `Prepare` and `AssembleLevelSet`, so detection, the ATR scale and confluence are the
+persistent code; the volume methods get `no tape in passthrough` as their absent reason, because there is no
+tape. `PassthroughSnapshotTools` makes one read per resolution, sized by `PassthroughSnapshotTools.ReadBars`
+(the bars shown, `max(barCount, 200)` for the levels, and every primary indicator's look-back), and hands that one list to the
+indicator computation and to `PassthroughKeyLevelTools.Detect`. `PassthroughSessionBarTools` runs
+`PassthroughSessionBarReader`: the clock splits closed sessions from open ones, one base read covers the closed
+ones, and `SessionBarAggregator` decides whole or absent exactly as `SessionBarService` does, without the
+upsert, reconcile or projection that follow it there. `PassthroughSessionIndicatorTools` uses the same reader
+for the window's trade dates plus `max(20, 3 × WarmupBars)` closed sessions walked back from the first one, and
+runs the bar indicators' per-contract computation over the session bars.
+
 ## Bar backfill — one HTTP pass, behind live reads
 
 `BarBackfillWorker` is a `BackgroundService`. It runs when `Backfill__Enabled` is true and the

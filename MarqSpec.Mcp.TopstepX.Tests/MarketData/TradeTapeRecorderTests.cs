@@ -1901,15 +1901,16 @@ public sealed class TradeTapeRecorderTests
             await WaitUntil(() => CoverageRows(database).Count == 1);
 
             hub.SimulateMarketReconnect();
-            await WaitUntil(() => hub.SubscribeAttempts >= 2);
+
+            // WAIT FOR THE LOG LINE, NOT THE ATTEMPT (gh#1070). The hub counts the attempt before it throws, and
+            // the recorder logs only once its catch runs, so asserting the line straight after the attempt raced it.
+            await WaitUntil(() => logger.Errors.Exists(entry =>
+                entry.Exception == refused
+                && entry.Message.Contains("re-subscribe", StringComparison.OrdinalIgnoreCase)));
 
             recorder.ExecuteTask.Should().NotBeNull();
             recorder.ExecuteTask!.IsFaulted.Should().BeFalse(
                 "a faulted ExecuteTask is what Program.AnyFaulted reads");
-
-            logger.Errors.Should().Contain(entry =>
-                entry.Exception == refused
-                && entry.Message.Contains("re-subscribe", StringComparison.OrdinalIgnoreCase));
 
             CoverageRows(database).Should().ContainSingle(
                 "a failed re-subscribe must not open a new range, and must leave the prior range closed");

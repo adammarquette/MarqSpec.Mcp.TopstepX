@@ -5,12 +5,12 @@ using Polly;
 namespace MarqSpec.Mcp.TopstepX.Venue;
 
 /// <summary>
-/// Host-side retry policy for the ProjectX HTTP client (MarqSpec.Client.ProjectX 3.0.0, gh#734).
+/// Host-side retry policy for the ProjectX HTTP client (MarqSpec.Client.ProjectX 3.0.1, gh#734).
 /// </summary>
 /// <remarks>
 /// <para>
 /// The package always registers its own <c>ShouldHandle</c> predicate (including the
-/// <c>/Order/place</c> non-retry exemption). This host wraps that handler: gated execution POSTs under the
+/// <c>/Order/place</c> non-retry exemption, and from 3.0.1 the <c>/Position/partialCloseContract</c> one). This host wraps that handler: gated execution POSTs under the
 /// order and position API prefixes never retry, and every other request delegates to the client's predicate.
 /// </para>
 /// </remarks>

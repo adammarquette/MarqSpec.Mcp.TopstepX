@@ -9,7 +9,7 @@ namespace MarqSpec.Mcp.TopstepX.Tests.Venue;
 public sealed class ProjectXClientPackageVersionTests
 {
     [Fact]
-    public void MarqSpecClientProjectX_InformationalVersion_IsPinnedAt3_0_0()
+    public void MarqSpecClientProjectX_InformationalVersion_IsPinnedAt3_0_1()
     {
         Assembly assembly = typeof(IProjectXApiClient).Assembly;
         string informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -18,7 +18,7 @@ public sealed class ProjectXClientPackageVersionTests
     }
 
     [Fact]
-    public void DirectoryPackagesProps_PinsMarqSpecClientProjectXAt3_0_0()
+    public void DirectoryPackagesProps_PinsMarqSpecClientProjectXAt3_0_1()
     {
         string propsPath = Path.GetFullPath(
             Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Directory.Packages.props"));
@@ -31,7 +31,7 @@ public sealed class ProjectXClientPackageVersionTests
             ?.Attribute("Version")
             ?.Value;
 
-        version.Should().Be("3.0.0");
+        version.Should().Be("3.0.1");
     }
 
     [Fact]
@@ -41,10 +41,10 @@ public sealed class ProjectXClientPackageVersionTests
         Action act = () => AssertInformationalVersionPinned(bumped);
 
         act.Should().Throw<Exception>(
-            because: "3.1.0 must miss the same comparison the 3.0.0 informational-version pin uses");
+            because: "3.1.0 must miss the same comparison the 3.0.1 informational-version pin uses");
     }
 
     /// <summary>The comparison both pin facts apply. A looser prefix accepts 3.1.0 and the sibling fact fails.</summary>
     private static void AssertInformationalVersionPinned(string informational) =>
-        informational.Should().StartWith("3.0.0");
+        informational.Should().StartWith("3.0.1");
 }

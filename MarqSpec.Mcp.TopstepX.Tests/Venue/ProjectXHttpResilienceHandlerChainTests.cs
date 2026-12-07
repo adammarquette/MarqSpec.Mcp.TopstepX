@@ -43,7 +43,7 @@ public sealed class ProjectXHttpResilienceHandlerChainTests
 
         handler.AttemptsForPath("/api/Order/modify").Should().BeGreaterThan(
             1,
-            "the pinned 3.0.0 client retries non-place writes on 503 unless the host guard suppresses them");
+            "the pinned 3.0.1 client retries modify on 503 unless the host guard suppresses them");
     }
 
     [Fact]

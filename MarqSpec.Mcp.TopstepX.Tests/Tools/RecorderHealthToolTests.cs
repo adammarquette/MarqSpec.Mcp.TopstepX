@@ -24,6 +24,12 @@ public sealed class RecorderHealthToolTests
     private const string Nq = "CON.F.US.ENQ.U26";
     private const string PasswordSentinel = "Password=sentinel-db-password-b91c";
 
+    // A HANG GUARD, NOT A BUDGET (gh#1070). Every wait in these facts is on the fake clock or on a signal the
+    // test controls, so a passing run needs almost no wall time. The guard is only there to fail a deadlock
+    // instead of stalling the run. At five seconds it timed out a passing test on a loaded CI runner, early in
+    // a run with coverage on, where the time went to scheduling rather than to the test.
+    private const int HangGuardMs = 30_000;
+
     private static readonly DateTimeOffset _tuesday = At(2026, 8, 18, 9, 30);
     private static readonly DateTimeOffset _open = At(2026, 8, 17, 17, 0);
     private static readonly DateTimeOffset _close = At(2026, 8, 18, 16, 0);
@@ -661,7 +667,7 @@ public sealed class RecorderHealthToolTests
             .Which.Tags[HostTelemetry.OutcomeTag].Should().Be(RecorderHealthOutcome.Ok);
     }
 
-    [Fact(Timeout = 5_000)]
+    [Fact(Timeout = HangGuardMs)]
     public async Task GetRecorderHealth_WhenTheCallerCancels_DoesNotCountARead()
     {
         await using Fixture fixture = Fixture.Open();
@@ -688,7 +694,7 @@ public sealed class RecorderHealthToolTests
         RecorderHealthService.DefaultProbeTimeout.Should().Be(TimeSpan.FromSeconds(2));
     }
 
-    [Fact(Timeout = 5_000)]
+    [Fact(Timeout = HangGuardMs)]
     public async Task GetRecorderHealth_WhenTheDatabaseCheckExceedsTheDeadline_CountsATimeout()
     {
         await using Fixture fixture = Fixture.Open();
@@ -713,7 +719,7 @@ public sealed class RecorderHealthToolTests
             .Which.Tags[HostTelemetry.OutcomeTag].Should().Be(RecorderHealthOutcome.Timeout);
     }
 
-    [Fact(Timeout = 5_000)]
+    [Fact(Timeout = HangGuardMs)]
     public async Task GetRecorderHealth_WhenTheCallerCancelsDuringTheBuild_DoesNotReuseACachedReport()
     {
         FakeTimeProvider clock = new(_tuesday);
@@ -868,7 +874,7 @@ public sealed class RecorderHealthToolTests
         store.Probes.Should().Be(1);
     }
 
-    [Fact(Timeout = 5_000)]
+    [Fact(Timeout = HangGuardMs)]
     public async Task GetRecorderHealth_WhenTwoCallsOverlap_ScansOnce()
     {
         FakeTimeProvider clock = new(_tuesday);

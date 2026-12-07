@@ -247,7 +247,7 @@ public sealed class TradeTapeRecorderTests
             await WaitUntil(() => hub.TradeSubscriptions.Count > 0);
 
             hub.Raise(Print(Utc(13, 45, 0), TradeLogType.Buy, price: 1m));
-            await persistStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await persistStarted.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             // First print is being persisted (held). Second fills the one-slot channel. Third drops.
             hub.Raise(Print(Utc(13, 45, 1), TradeLogType.Buy, price: 2m));
@@ -1708,7 +1708,7 @@ public sealed class TradeTapeRecorderTests
             TapeAvailabilityHolder tape = services.GetRequiredService<TapeAvailabilityHolder>();
 
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             hub.Raise(Print(Utc(14, 30, 0), TradeLogType.Buy, price: 5000.25m));
             hold.SetResult();
@@ -1768,7 +1768,7 @@ public sealed class TradeTapeRecorderTests
             TapeAvailabilityHolder tape = services.GetRequiredService<TapeAvailabilityHolder>();
 
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             DateTimeOffset failedListen = clock.GetUtcNow();
             clock.Advance(TimeSpan.FromSeconds(1));
@@ -1820,7 +1820,7 @@ public sealed class TradeTapeRecorderTests
         await using (database)
         {
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             DateTimeOffset listen = clock.GetUtcNow();
             clock.Advance(TimeSpan.FromSeconds(1));
@@ -1901,15 +1901,16 @@ public sealed class TradeTapeRecorderTests
             await WaitUntil(() => CoverageRows(database).Count == 1);
 
             hub.SimulateMarketReconnect();
-            await WaitUntil(() => hub.SubscribeAttempts >= 2);
+
+            // WAIT FOR THE LOG LINE, NOT THE ATTEMPT (gh#1070). The hub counts the attempt before it throws, and
+            // the recorder logs only once its catch runs, so asserting the line straight after the attempt raced it.
+            await WaitUntil(() => logger.Errors.Exists(entry =>
+                entry.Exception == refused
+                && entry.Message.Contains("re-subscribe", StringComparison.OrdinalIgnoreCase)));
 
             recorder.ExecuteTask.Should().NotBeNull();
             recorder.ExecuteTask!.IsFaulted.Should().BeFalse(
                 "a faulted ExecuteTask is what Program.AnyFaulted reads");
-
-            logger.Errors.Should().Contain(entry =>
-                entry.Exception == refused
-                && entry.Message.Contains("re-subscribe", StringComparison.OrdinalIgnoreCase));
 
             CoverageRows(database).Should().ContainSingle(
                 "a failed re-subscribe must not open a new range, and must leave the prior range closed");
@@ -2476,8 +2477,8 @@ public sealed class TradeTapeRecorderTests
         //
         // It also pins the design point that makes that possible: the fence reads no lock, so it
         // answers while the renewal holds the lease gate.
-        TaskCompletionSource hold = new();
-        TaskCompletionSource renewalStarted = new();
+        TaskCompletionSource hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource renewalStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         CollectingLogger logger = new();
         TimeSpan timeToLive = TapeLease.DefaultTimeToLive;
 
@@ -2502,7 +2503,7 @@ public sealed class TradeTapeRecorderTests
             // The term runs out. The renewal tick fires and gets stuck in the store, which is what
             // a paused holder looks like from the outside.
             clock.Advance(timeToLive);
-            await renewalStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await renewalStarted.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             hub.Raise(Print(Utc(13, 45, 10), TradeLogType.Buy, price: 5001m));
 
@@ -4599,11 +4600,38 @@ public sealed class TradeTapeRecorderTests
     /// Captures <see cref="LogLevel.Error"/> so a swallowed re-subscribe failure is visible, and
     /// <see cref="LogLevel.Warning"/> so a suppressed print is a signal a test can wait on.
     /// </summary>
+    /// <remarks>
+    /// <b>Each read is a snapshot taken under the lock</b> (gh#1070). The recorder logs from its own loop while a
+    /// test polls these lists from <c>WaitUntil</c>, so a live <see cref="List{T}"/> handed to the test threw
+    /// "Collection was modified" whenever a line landed mid-enumeration.
+    /// </remarks>
     private sealed class CollectingLogger : ILogger<TradeTapeRecorder>
     {
-        public List<(Exception? Exception, string Message)> Errors { get; } = [];
+        private readonly Lock _gate = new();
+        private readonly List<(Exception? Exception, string Message)> _errors = [];
+        private readonly List<string> _warnings = [];
 
-        public List<string> Warnings { get; } = [];
+        public List<(Exception? Exception, string Message)> Errors
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _errors];
+                }
+            }
+        }
+
+        public List<string> Warnings
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _warnings];
+                }
+            }
+        }
 
         public IDisposable BeginScope<TState>(TState state)
             where TState : notnull => NullScope.Instance;
@@ -4617,13 +4645,22 @@ public sealed class TradeTapeRecorderTests
             Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (logLevel == LogLevel.Error)
+            if (logLevel != LogLevel.Error && logLevel != LogLevel.Warning)
             {
-                Errors.Add((exception, formatter(state, exception)));
+                return;
             }
-            else if (logLevel == LogLevel.Warning)
+
+            string message = formatter(state, exception);
+            lock (_gate)
             {
-                Warnings.Add(formatter(state, exception));
+                if (logLevel == LogLevel.Error)
+                {
+                    _errors.Add((exception, message));
+                }
+                else
+                {
+                    _warnings.Add(message);
+                }
             }
         }
 

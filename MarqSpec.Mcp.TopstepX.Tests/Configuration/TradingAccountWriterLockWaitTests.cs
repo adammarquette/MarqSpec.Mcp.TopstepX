@@ -57,7 +57,7 @@ public sealed class TradingAccountWriterLockWaitTests
 
     private static async Task WaitUntilArmed(CountingClock clock)
     {
-        using CancellationTokenSource budget = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource budget = new(MarketData.BackgroundServiceTestSupport.DefaultPollBudget);
         while (clock.Timers < 1)
         {
             await Task.Delay(1, budget.Token);

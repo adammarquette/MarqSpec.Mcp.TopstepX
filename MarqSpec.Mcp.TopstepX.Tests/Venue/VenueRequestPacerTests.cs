@@ -438,7 +438,7 @@ public sealed class VenueRequestPacerTests
         pacer.ReserveSlot().Should().Be(_start);
         Task<TimeSpan> live = pacer.WaitForSlotAsync(CancellationToken.None).AsTask();
         Task<TimeSpan> backfill = pacer.WaitForBackfillSlotAsync(CancellationToken.None).AsTask();
-        using CancellationTokenSource budget = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource budget = new(MarketData.BackgroundServiceTestSupport.DefaultPollBudget);
         while (clock.Timers < 2)
         {
             await Task.Delay(1, budget.Token);

@@ -108,7 +108,7 @@ public sealed class TapeRetentionWorkerTests
         clock.Advance(TapeRetentionWorker.StartupDelay);
         await pass.Called.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
         // Called is signalled before the throw, so the worker's catch can log after this wait.
-        using CancellationTokenSource logged = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource logged = new(BackgroundServiceTestSupport.DefaultPollBudget);
         try
         {
             while (!logs.Messages.ToArray().Any(
@@ -141,7 +141,7 @@ public sealed class TapeRetentionWorkerTests
 
     private static async Task WaitUntilArmed(TapeRetentionWorker worker, int count)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         try
         {
             while (worker.DelaysArmed < count)

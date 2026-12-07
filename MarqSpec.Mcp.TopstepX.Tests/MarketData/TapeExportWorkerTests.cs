@@ -142,7 +142,7 @@ public sealed class TapeExportWorkerTests
 
     private static async Task WaitUntilArmed(TapeExportWorker worker, int count)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         while (worker.DelaysArmed < count)
         {
             await Task.Delay(1, timeout.Token);

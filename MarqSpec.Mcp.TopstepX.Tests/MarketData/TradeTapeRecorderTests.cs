@@ -247,7 +247,7 @@ public sealed class TradeTapeRecorderTests
             await WaitUntil(() => hub.TradeSubscriptions.Count > 0);
 
             hub.Raise(Print(Utc(13, 45, 0), TradeLogType.Buy, price: 1m));
-            await persistStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await persistStarted.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             // First print is being persisted (held). Second fills the one-slot channel. Third drops.
             hub.Raise(Print(Utc(13, 45, 1), TradeLogType.Buy, price: 2m));
@@ -1708,7 +1708,7 @@ public sealed class TradeTapeRecorderTests
             TapeAvailabilityHolder tape = services.GetRequiredService<TapeAvailabilityHolder>();
 
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             hub.Raise(Print(Utc(14, 30, 0), TradeLogType.Buy, price: 5000.25m));
             hold.SetResult();
@@ -1768,7 +1768,7 @@ public sealed class TradeTapeRecorderTests
             TapeAvailabilityHolder tape = services.GetRequiredService<TapeAvailabilityHolder>();
 
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             DateTimeOffset failedListen = clock.GetUtcNow();
             clock.Advance(TimeSpan.FromSeconds(1));
@@ -1820,7 +1820,7 @@ public sealed class TradeTapeRecorderTests
         await using (database)
         {
             await recorder.StartAsync(CancellationToken.None);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await started.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             DateTimeOffset listen = clock.GetUtcNow();
             clock.Advance(TimeSpan.FromSeconds(1));

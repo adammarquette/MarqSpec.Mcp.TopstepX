@@ -326,7 +326,7 @@ public sealed class VenueRequestPacerTests
         backfill.Should().BeOnOrAfter(_start + TimeSpan.FromSeconds(30));
 
         clock.Advance(TimeSpan.FromSeconds(30) + VenueRequestPacer.BoundaryMargin);
-        await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+        await waiting.WaitAsync(MarketData.BackgroundServiceTestSupport.DefaultCompletionBudget);
         waiting.IsCompletedSuccessfully.Should().BeTrue();
     }
 

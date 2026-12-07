@@ -2503,7 +2503,7 @@ public sealed class TradeTapeRecorderTests
             // The term runs out. The renewal tick fires and gets stuck in the store, which is what
             // a paused holder looks like from the outside.
             clock.Advance(timeToLive);
-            await renewalStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await renewalStarted.Task.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
             hub.Raise(Print(Utc(13, 45, 10), TradeLogType.Buy, price: 5001m));
 

@@ -30,9 +30,9 @@ internal static class BackgroundServiceTestSupport
     /// no single completion to await. Both happen to be 15s today; that is coincidence, not a
     /// relationship, and each may change independently.
     /// <para>
-    /// TradeTapeRecorderTests also uses it to bound a wait on a test's own started signal, which
-    /// is the same shape: one real signal, raced against a bound that only catches a hang
-    /// (gh#1072).
+    /// Tests also use it to bound a wait on one real signal of their own, such as a started
+    /// signal or a scripted pass being called, which is the same shape: one signal, raced against
+    /// a bound that only catches a hang (gh#1072).
     /// </para>
     /// </remarks>
     internal static readonly TimeSpan DefaultCompletionBudget = TimeSpan.FromSeconds(15);

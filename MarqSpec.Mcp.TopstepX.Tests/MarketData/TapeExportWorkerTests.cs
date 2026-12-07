@@ -73,7 +73,7 @@ public sealed class TapeExportWorkerTests
         await worker.StartAsync(CancellationToken.None);
         await WaitUntilArmed(worker, 1);
         clock.Advance(TimeSpan.FromHours(1));
-        await pass.Called.WaitAsync(TimeSpan.FromSeconds(5));
+        await pass.Called.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
         pass.Exports.Should().Be(1);
         worker.ExecuteTask!.IsFaulted.Should().BeFalse();
@@ -94,7 +94,7 @@ public sealed class TapeExportWorkerTests
         pass.Exports.Should().Be(0);
 
         clock.Advance(TimeSpan.FromHours(1));
-        await pass.Called.WaitAsync(TimeSpan.FromSeconds(5));
+        await pass.Called.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
         pass.Exports.Should().Be(1);
         await worker.StopAsync(CancellationToken.None);
@@ -116,7 +116,7 @@ public sealed class TapeExportWorkerTests
 
         gate.Held = true;
         clock.Advance(TimeSpan.FromDays(1));
-        await pass.Called.WaitAsync(TimeSpan.FromSeconds(5));
+        await pass.Called.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
         pass.Exports.Should().Be(1);
         await worker.StopAsync(CancellationToken.None);
@@ -132,7 +132,7 @@ public sealed class TapeExportWorkerTests
         await worker.StartAsync(CancellationToken.None);
         await WaitUntilArmed(worker, 1);
         clock.Advance(TimeSpan.FromHours(1));
-        await pass.Called.WaitAsync(TimeSpan.FromSeconds(5));
+        await pass.Called.WaitAsync(BackgroundServiceTestSupport.DefaultCompletionBudget);
 
         pass.Exports.Should().Be(1);
         worker.ExecuteTask!.IsFaulted.Should().BeFalse();

@@ -156,7 +156,7 @@ public sealed class LatestQuoteSpanTests
     /// </summary>
     private static async Task WaitForFlush(List<Activity> stopped, FakeTimeProvider clock)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         try
         {
             while (Span(stopped, "quote.flush") is null)

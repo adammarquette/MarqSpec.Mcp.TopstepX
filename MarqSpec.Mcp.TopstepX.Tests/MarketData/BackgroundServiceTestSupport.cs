@@ -38,6 +38,18 @@ internal static class BackgroundServiceTestSupport
     internal static readonly TimeSpan DefaultCompletionBudget = TimeSpan.FromSeconds(15);
 
     /// <summary>
+    /// The bound for a test helper that polls a condition a background loop makes true, such as
+    /// a count of armed fake-clock timers or a log line.
+    /// </summary>
+    /// <remarks>
+    /// A passing poll returns as soon as its condition holds, so this only bounds a hang. A 5s
+    /// bound of this shape timed out under a loaded CI run although nothing was wrong (gh#1075),
+    /// so it matches the 15s used for the same kind of wait elsewhere. It is its own value, not
+    /// <see cref="DefaultCompletionBudget"/>, so either may change without the other.
+    /// </remarks>
+    internal static readonly TimeSpan DefaultPollBudget = TimeSpan.FromSeconds(15);
+
+    /// <summary>
     /// Awaits <paramref name="executeTask"/> to reach any terminal state (completed, faulted, or
     /// canceled) without observing or rethrowing its exception — the same semantics as polling
     /// <c>ExecuteTask.IsCompleted</c>, just reacting to the real completion instead of a poll.

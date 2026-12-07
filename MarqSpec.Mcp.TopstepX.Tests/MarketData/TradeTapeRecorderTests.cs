@@ -2477,8 +2477,8 @@ public sealed class TradeTapeRecorderTests
         //
         // It also pins the design point that makes that possible: the fence reads no lock, so it
         // answers while the renewal holds the lease gate.
-        TaskCompletionSource hold = new();
-        TaskCompletionSource renewalStarted = new();
+        TaskCompletionSource hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource renewalStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         CollectingLogger logger = new();
         TimeSpan timeToLive = TapeLease.DefaultTimeToLive;
 

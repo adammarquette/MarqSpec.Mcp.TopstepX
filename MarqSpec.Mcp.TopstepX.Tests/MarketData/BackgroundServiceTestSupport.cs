@@ -29,6 +29,11 @@ internal static class BackgroundServiceTestSupport
     /// <c>TradeTapeRecorderTests._multiSourcePollBudget</c>, which bounds spinning a predicate with
     /// no single completion to await. Both happen to be 15s today; that is coincidence, not a
     /// relationship, and each may change independently.
+    /// <para>
+    /// TradeTapeRecorderTests also uses it to bound a wait on a test's own started signal, which
+    /// is the same shape: one real signal, raced against a bound that only catches a hang
+    /// (gh#1072).
+    /// </para>
     /// </remarks>
     internal static readonly TimeSpan DefaultCompletionBudget = TimeSpan.FromSeconds(15);
 

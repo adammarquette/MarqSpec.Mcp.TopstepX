@@ -1347,7 +1347,7 @@ public sealed class SessionConflictTests
 
     private static async Task WaitFor(Func<bool> ready)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         while (!ready())
         {
             await Task.Delay(10, timeout.Token);

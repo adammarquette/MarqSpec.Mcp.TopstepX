@@ -29,8 +29,25 @@ internal static class BackgroundServiceTestSupport
     /// <c>TradeTapeRecorderTests._multiSourcePollBudget</c>, which bounds spinning a predicate with
     /// no single completion to await. Both happen to be 15s today; that is coincidence, not a
     /// relationship, and each may change independently.
+    /// <para>
+    /// Tests also use it to bound a wait on one real signal of their own, such as a started
+    /// signal or a scripted pass being called, which is the same shape: one signal, raced against
+    /// a bound that only catches a hang (gh#1072).
+    /// </para>
     /// </remarks>
     internal static readonly TimeSpan DefaultCompletionBudget = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The bound for a test helper that polls a condition a background loop makes true, such as
+    /// a count of armed fake-clock timers or a log line.
+    /// </summary>
+    /// <remarks>
+    /// A passing poll returns as soon as its condition holds, so this only bounds a hang. A 5s
+    /// bound of this shape timed out under a loaded CI run although nothing was wrong (gh#1075),
+    /// so it matches the 15s used for the same kind of wait elsewhere. It is its own value, not
+    /// <see cref="DefaultCompletionBudget"/>, so either may change without the other.
+    /// </remarks>
+    internal static readonly TimeSpan DefaultPollBudget = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// Awaits <paramref name="executeTask"/> to reach any terminal state (completed, faulted, or

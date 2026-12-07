@@ -156,7 +156,7 @@ public sealed class LatestQuoteSpanTests
     /// </summary>
     private static async Task WaitForFlush(List<Activity> stopped, FakeTimeProvider clock)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         try
         {
             while (Span(stopped, "quote.flush") is null)
@@ -177,7 +177,7 @@ public sealed class LatestQuoteSpanTests
     {
         // Wall-clock bound on a flush the fake clock only schedules. Five seconds
         // expired once under CI load while the rest of the suite passed (gh#869).
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource timeout = new(BackgroundServiceTestSupport.DefaultPollBudget);
         try
         {
             while (!condition())

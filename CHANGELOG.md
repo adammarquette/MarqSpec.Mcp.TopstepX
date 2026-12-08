@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   10.0.15 needs `Microsoft.Extensions.Options` 10.0.15 or later, so the 10.0.11 pins failed its restore with
   NU1109. A Dependabot bump (gh#1050) moved two of them and the two testing packages to 11.0; they are back on
   10.0.15 and 10.11.0, and Dependabot now skips major versions of `Microsoft.Extensions.*`.
+- **`MarqSpec.Client.ProjectX` 3.0.1** (from 3.0.0, gh#1080). The client no longer retries
+  `POST /api/Position/partialCloseContract` on a transport fault, `429` or `5xx` (Client#98). The host write
+  guard already sent every execution write once, so the order path is unchanged; the retry probe now pins the
+  new exemption.
 
 ## [0.7.5] - 2026-11-06
 

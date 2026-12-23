@@ -59,7 +59,7 @@ public sealed class BarBackfillDriverTests
     [Fact]
     public async Task AProjectX429_ReachesTheDriverAsRateLimited()
     {
-        const string secret = "account-token-must-not-leak";
+        const string secret = "fake-account-token";
         using HostTelemetry telemetry = new();
         VenueCallGuard guard = new(telemetry);
         Func<Task> refused = () => guard.RunAsync<int>(

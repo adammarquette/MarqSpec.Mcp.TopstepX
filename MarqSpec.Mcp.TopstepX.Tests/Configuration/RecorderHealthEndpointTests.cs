@@ -22,8 +22,8 @@ namespace MarqSpec.Mcp.TopstepX.Tests.Configuration;
 /// </summary>
 public sealed class RecorderHealthEndpointTests
 {
-    private const string TokenSentinel = "sentinel-bearer-token-3a7f9c";
-    private const string PasswordSentinel = "sentinel-db-password-b91c";
+    private const string TokenSentinel = "fake-bearer-token";
+    private const string PasswordSentinel = "fake-db-password";
     private const string Es = "CON.F.US.EP.U26";
 
     private static readonly DateTimeOffset _tuesday =

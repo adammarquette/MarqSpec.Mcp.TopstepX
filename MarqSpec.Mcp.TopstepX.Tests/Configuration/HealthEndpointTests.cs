@@ -53,12 +53,12 @@ public sealed class HealthEndpointTests
     /// <summary>
     /// The bearer token these hosts are configured with, and the sentinel the body must never carry.
     /// </summary>
-    private const string TokenSentinel = "sentinel-bearer-token-3a7f9c";
+    private const string TokenSentinel = "fake-bearer-token";
 
     /// <summary>The connection string these hosts are configured with, sentinel for the same reason.</summary>
     private const string ConnectionSentinel =
         "Host=sentinel-db-host-b91c;Port=5432;Database=topstepx_mcp;Username=topstepx;"
-        + "Password=sentinel-db-password-b91c";
+        + "Password=fake-db-password";
 
     private static readonly Dictionary<string, string?> _baseSettings = new()
     {
@@ -231,7 +231,7 @@ public sealed class HealthEndpointTests
 
         body.Should().NotContain(TokenSentinel);
         body.Should().NotContain("sentinel-db-host-b91c");
-        body.Should().NotContain("sentinel-db-password-b91c");
+        body.Should().NotContain("fake-db-password");
     }
 
     [Fact]

@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST /api/Position/partialCloseContract` on a transport fault, `429` or `5xx` (Client#98). The host write
   guard already sent every execution write once, so the order path is unchanged; the retry probe now pins the
   new exemption.
+- **The repository is licensed under MIT** (gh#1092). `LICENSE` is back, held by Adam Marquette, and `README.md`
+  and `NOTICE` point at it. This replaces the all-rights-reserved position the repository has had since the
+  earlier MIT grant was removed. `NOTICE` keeps its no-warranty and non-affiliation text.
 
 ### Security
 

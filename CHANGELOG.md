@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   guard already sent every execution write once, so the order path is unchanged; the retry probe now pins the
   new exemption.
 
+### Security
+
+- **`Microsoft.Bcl.Cryptography` 10.0.16** (from 10.0.2, gh#1094). It arrives through `Microsoft.IdentityModel.Tokens`,
+  which the OAuth token validation uses. GHSA-jhxf-6qff-p2jg (high) covers 10.0.0 to 10.0.15, and `NuGetAudit`
+  failed restore on it. The version is now pinned centrally; the audit settings are unchanged.
+
 ## [0.7.5] - 2026-11-06
 
 ### Added

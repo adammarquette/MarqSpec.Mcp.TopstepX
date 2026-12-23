@@ -37,6 +37,12 @@
       the same transitive-pinning reason as the Microsoft.Extensions.* packages below.
     -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <!--
+      Not referenced directly. JwtBearer's Microsoft.IdentityModel.Tokens 8.19.2 asks for 10.0.2, and
+      GHSA-jhxf-6qff-p2jg (high) covers 10.0.0 to 10.0.15, so NuGetAudit fails restore. This transitive pin
+      lifts it to the first patched 10.0 version. Drop it once IdentityModel asks for 10.0.16 or later.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Venue">

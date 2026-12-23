@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST /api/Position/partialCloseContract` on a transport fault, `429` or `5xx` (Client#98). The host write
   guard already sent every execution write once, so the order path is unchanged; the retry probe now pins the
   new exemption.
+- **The repository is licensed under MIT** (gh#1092). `LICENSE` is back, held by Adam Marquette, and `README.md`
+  and `NOTICE` point at it. This replaces the all-rights-reserved position the repository has had since the
+  earlier MIT grant was removed. `NOTICE` keeps its no-warranty and non-affiliation text.
+
+### Security
+
+- **`Microsoft.Bcl.Cryptography` 10.0.16** (from 10.0.2, gh#1094). It arrives through `Microsoft.IdentityModel.Tokens`,
+  which the OAuth token validation uses. GHSA-jhxf-6qff-p2jg (high) covers 10.0.0 to 10.0.15, and `NuGetAudit`
+  failed restore on it. The version is now pinned centrally; the audit settings are unchanged.
 
 ## [0.7.5] - 2026-11-06
 

@@ -22,7 +22,7 @@ public sealed class RecorderHealthToolTests
 {
     private const string Es = "CON.F.US.EP.U26";
     private const string Nq = "CON.F.US.ENQ.U26";
-    private const string PasswordSentinel = "Password=sentinel-db-password-b91c";
+    private const string PasswordSentinel = "Password=fake-db-password";
 
     // A HANG GUARD, NOT A BUDGET (gh#1070). Every wait in these facts is on the fake clock or on a signal the
     // test controls, so a passing run needs almost no wall time. The guard is only there to fail a deadlock

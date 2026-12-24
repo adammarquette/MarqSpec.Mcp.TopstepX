@@ -42,7 +42,7 @@ public sealed class ConfluenceScoringTests
     public void ThreeIndependentMethodsOnTheSamePrice_ScoreThree()
     {
         // Each method is its own family, weight 1 (the default). All three zones are [99.5, 100.5],
-        // so they form one cluster. Independent families do not share a budget:
+        // so they form one cluster. Each independent family has its own budget:
         //
         //   swing    1
         //   session  1

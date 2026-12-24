@@ -51,7 +51,7 @@ public sealed class OAuthBearerGateTests
 
     private const string ConnectionSentinel =
         "Host=sentinel-db-host-b91c;Port=5432;Database=topstepx_mcp;Username=topstepx;"
-        + "Password=sentinel-db-password-b91c";
+        + "Password=fake-db-password";
 
     private const string Initialize =
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\","

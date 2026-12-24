@@ -16,7 +16,7 @@ namespace MarqSpec.Mcp.TopstepX.Tests.Configuration;
 /// </summary>
 public sealed class PassthroughStartupTests
 {
-    private const string Token = "sentinel-bearer-token-passthrough-4c1e";
+    private const string Token = "fake-token";
 
     /// <summary>Nothing listens here, so a migration that ran could only fail.</summary>
     private const string ClosedPort =

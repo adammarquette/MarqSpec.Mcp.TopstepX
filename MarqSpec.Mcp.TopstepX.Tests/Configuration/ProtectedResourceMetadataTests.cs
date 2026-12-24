@@ -35,7 +35,7 @@ public sealed class ProtectedResourceMetadataTests
     private const string Issuer = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_StubPool";
     private const string ConnectionSentinel =
         "Host=sentinel-db-host-b91c;Port=5432;Database=topstepx_mcp;Username=topstepx;"
-        + "Password=sentinel-db-password-b91c";
+        + "Password=fake-db-password";
 
     private sealed class Host(WebApplication app, HttpClient client) : IAsyncDisposable
     {
@@ -193,7 +193,7 @@ public sealed class ProtectedResourceMetadataTests
         string body = await (await host.Client.GetAsync("/.well-known/oauth-protected-resource/mcp")).Content.ReadAsStringAsync();
 
         body.Should().NotContain("sentinel-db-host-b91c");
-        body.Should().NotContain("sentinel-db-password-b91c");
+        body.Should().NotContain("fake-db-password");
     }
 
     [Theory]
@@ -204,7 +204,7 @@ public sealed class ProtectedResourceMetadataTests
         // The static mode is byte for byte what it was: no metadata, and a bare `Bearer` challenge.
         await using Host host = await StartAsync(new Dictionary<string, string?>
         {
-            ["Mcp:HttpBearerToken"] = "sentinel-bearer-token-3a7f9c",
+            ["Mcp:HttpBearerToken"] = "fake-bearer-token",
         });
 
         using HttpResponseMessage response = await host.Client.GetAsync(path);

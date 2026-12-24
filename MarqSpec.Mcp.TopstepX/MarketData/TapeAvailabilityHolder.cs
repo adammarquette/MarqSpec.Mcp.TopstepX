@@ -21,8 +21,8 @@ namespace MarqSpec.Mcp.TopstepX.MarketData;
 /// This is the opposite of <see cref="StoreAvailabilityHolder"/>. That holder is set once at
 /// startup and deliberately never re-probed: a database that appears later is a restart, not a
 /// state change, and re-probing per call would make the same tool succeed and fail unpredictably
-/// while an operator was trying to work out what was wrong. Do not copy that once-at-startup
-/// rule onto the tape, and do not copy this holder's liveness onto the store.
+/// while an operator was trying to work out what was wrong. That once-at-startup
+/// rule does not apply to the tape, and this holder's liveness does not apply to the store.
 /// </para>
 /// <para>
 /// Defaults to <see cref="TapeAvailability.NeverStarted"/> — the conservative answer. Defaulting

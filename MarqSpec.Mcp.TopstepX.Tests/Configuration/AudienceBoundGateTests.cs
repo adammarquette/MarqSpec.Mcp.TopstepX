@@ -38,7 +38,7 @@ namespace MarqSpec.Mcp.TopstepX.Tests.Configuration;
 public sealed class AudienceBoundGateTests
 {
     private const string ResourceUrl = "https://topstepx-mcp.example.test/mcp";
-    private const string StaticToken = "static-token-sentinel-4c1e";
+    private const string StaticToken = "fake-static-token";
 
     /// <summary>
     /// No <c>scope</c> parameter: an audience-bound issuer requires none by default, and a connector asks for
@@ -399,8 +399,8 @@ public sealed class AudienceBoundGateTests
     [Theory]
     [InlineData(null)]
     [InlineData(StaticToken + "x")]
-    [InlineData("static-token-sentinel-4c1")]
-    [InlineData("STATIC-TOKEN-SENTINEL-4C1E")]
+    [InlineData("fake-static-toke")]
+    [InlineData("FAKE-STATIC-TOKEN")]
     public async Task UnderTheMigrationMode_AnythingNearTheStaticToken_IsRefused_WithTheOAuthChallenge(
         string? token)
     {

@@ -18,8 +18,8 @@ namespace MarqSpec.Mcp.TopstepX.MarketData;
 /// <para>
 /// Tape health is the opposite shape. A tape's subscriptions change mid-session — reconnects, a restore
 /// that did not finish — and <see cref="TapeAvailabilityHolder"/> is written from that lifecycle and
-/// read at the point of use. Do not copy this holder's once-at-startup rule onto the tape, and do not
-/// copy the tape holder's liveness onto the store.
+/// read at the point of use. This holder's once-at-startup rule does not apply to the tape, and the
+/// tape holder's liveness does not apply to the store.
 /// </para>
 /// </remarks>
 public sealed class StoreAvailabilityHolder
